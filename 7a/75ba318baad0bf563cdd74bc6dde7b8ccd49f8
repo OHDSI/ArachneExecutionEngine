@@ -1,0 +1,57 @@
+README.md
+  s_1a7e0afbdbbf2d::t_1c755844734f3f 10-11
+engine/pom.xml
+  s_1a7e0afbdbbf2d::t_790109b1e985a9 10,22,33,40,142,148,468-479
+engine/src/main/resources/application.yml
+  s_26052393fdb221::t_23a648483deea1 17-18
+engine/src/main/java/com/odysseusinc/arachne/executionengine/config/IntegrationConfig.java
+  s_1a7e0afbdbbf2d::t_2f58d46418c78a 37-38,40-41,54-59
+engine/src/main/java/com/odysseusinc/arachne/executionengine/model/descriptor/r/rEnv/REnvParseStrategy.java
+  s_26052393fdb221::t_23a648483deea1 3-4,16,25
+engine/src/test/java/com/odysseusinc/arachne/executionengine/service/DescriptorServiceTest.java
+  s_1a7e0afbdbbf2d::t_e976b14c465eac 9,17,26,33,40,47,54,62,69,73-77
+  s_1a7e0afbdbbf2d::t_b3d2b405e35f20 78-79
+engine/src/main/java/com/odysseusinc/arachne/executionengine/model/descriptor/DescriptorTool.java
+  s_26052393fdb221::t_23a648483deea1 3,56,92
+commons/pom.xml
+  s_1a7e0afbdbbf2d::t_790109b1e985a9 18-19,29,31-37,48
+engine/src/main/docker/Dockerfile
+  s_1a7e0afbdbbf2d::t_790109b1e985a9 1
+engine/src/test/java/com/odysseusinc/arachne/executionengine/config/CallbackSerializationTest.java
+  s_1a7e0afbdbbf2d::t_22201d34a2b317 1-38
+engine/src/main/java/com/odysseusinc/arachne/executionengine/service/impl/DescriptorServiceImpl.java
+  s_26052393fdb221::t_23a648483deea1 3-4,45,241
+engine/src/test/java/com/odysseusinc/arachne/executionengine/api/v1/AnalysisControllerTest.java
+  s_26052393fdb221::t_23a648483deea1 88
+engine/src/main/java/com/odysseusinc/arachne/executionengine/execution/r/TarballRService.java
+  s_1a7e0afbdbbf2d::t_6c2f5efd11e8e7 177
+engine/src/main/java/com/odysseusinc/arachne/executionengine/ExecutionEngineStarter.java
+  s_1a7e0afbdbbf2d::t_790109b1e985a9 32-36
+engine/src/main/java/com/odysseusinc/arachne/executionengine/service/versiondetector/CDMSchemaProvider.java
+  s_1a7e0afbdbbf2d::t_790109b1e985a9 3
+  s_26052393fdb221::t_23a648483deea1 4,53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7a75ba318baad0bf563cdd74bc6dde7b8ccd49f8",
+  "prompts": {},
+  "sessions": {
+    "s_1a7e0afbdbbf2d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a237a8-800e-7c02-a725-00a192451f58",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "konstjar <user@example.com>"
+    },
+    "s_26052393fdb221": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a237a8-800e-7c02-a725-00a192451f58",
+        "model": "unknown"
+      },
+      "human_author": "konstjar <user@example.com>"
+    }
+  }
+}
