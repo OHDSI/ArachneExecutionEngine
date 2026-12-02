@@ -7,6 +7,8 @@ ARACHNE Execution Engine is able to use local or Docker Image/tar ball pre-built
 - Option 1. Build from the sources
 - Option 2. [Use Docker Image](https://hub.docker.com/r/odysseusinc/execution_engine)
 
+Build the engine with JDK 25 and Maven 3.9. The engine runs on Java 25. The shared execution-engine-commons library targets Java 8.
+
 See the instructuction to deploy the application in combination with [ARACHNE DataNode](https://github.com/OHDSI/Arachne/wiki/Installation-using-Docker)
 
 ## Configuration
