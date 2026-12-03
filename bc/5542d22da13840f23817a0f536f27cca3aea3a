@@ -1,0 +1,53 @@
+engine/src/main/java/com/odysseusinc/arachne/executionengine/execution/r/LocalRService.java
+  s_26052393fdb221::t_885565362bd2c0 4-5,13,15,21-34,43,45-46,50,54
+engine/src/test/java/com/odysseusinc/arachne/executionengine/execution/r/LocalRuntimeConfigurationTest.java
+  s_26052393fdb221::t_008fb1f79e4ea1 1-44
+README.md
+  s_1a7e0afbdbbf2d::t_b35bc98acafe8c 30
+commons/src/main/java/com/odysseusinc/arachne/execution_engine_common/api/v1/dto/EngineStatus.java
+  s_1a7e0afbdbbf2d::t_d9dbc298283324 13,41-45
+commons/src/main/java/com/odysseusinc/arachne/execution_engine_common/descriptor/dto/LocalEnvironmentDTO.java
+  s_1a7e0afbdbbf2d::t_10909acc80c4a4 4,11,15
+engine/src/main/java/com/odysseusinc/arachne/executionengine/api/v1/DescriptorController.java
+  s_1a7e0afbdbbf2d::t_ab0af3d1f29230 5-6,31,39,45-54
+engine/src/main/java/com/odysseusinc/arachne/executionengine/execution/AnalysisService.java
+  s_1a7e0afbdbbf2d::t_559c829e4f39b5 40,94,197
+engine/src/main/java/com/odysseusinc/arachne/executionengine/execution/r/DockerEnvironmentService.java
+  s_1a7e0afbdbbf2d::t_1abb5f5ece9114 6,16
+engine/src/main/java/com/odysseusinc/arachne/executionengine/execution/r/DockerService.java
+  s_1a7e0afbdbbf2d::t_7e0a034dbc279a 27,53
+engine/src/main/java/com/odysseusinc/arachne/executionengine/execution/r/RExecutionService.java
+  s_1a7e0afbdbbf2d::t_0bc1de5c3f4bc4 5-6,10,19,21,28-29,31-34,44,58
+engine/src/main/java/com/odysseusinc/arachne/executionengine/execution/r/RRuntime.java
+  s_1a7e0afbdbbf2d::t_649689f57e7a44 3-4,6-9,12
+engine/src/main/java/com/odysseusinc/arachne/executionengine/execution/r/RService.java
+  s_1a7e0afbdbbf2d::t_f7a22c4eafec32 89,132-139
+engine/src/main/java/com/odysseusinc/arachne/executionengine/execution/r/TarballRService.java
+  s_1a7e0afbdbbf2d::t_388201440d0f82 39,63
+engine/src/main/java/com/odysseusinc/arachne/executionengine/service/impl/DescriptorServiceImpl.java
+  s_1a7e0afbdbbf2d::t_9cb7f5bbc78246 16,42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bc5542d22da13840f23817a0f536f27cca3aea3a",
+  "prompts": {},
+  "sessions": {
+    "s_1a7e0afbdbbf2d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a237a8-800e-7c02-a725-00a192451f58",
+        "model": "unknown"
+      },
+      "human_author": "konstjar <user@example.com>"
+    },
+    "s_26052393fdb221": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a237a8-800e-7c02-a725-00a192451f58",
+        "model": "unknown"
+      },
+      "human_author": "konstjar <user@example.com>"
+    }
+  }
+}
