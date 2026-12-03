@@ -42,7 +42,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.web.client.HttpClientErrorException;
@@ -86,9 +85,7 @@ public class AnalysisControllerTest {
     @BeforeAll
     public static void getRestTemplate() {
 
-        RestTemplate template = new RestTemplate();
-        restTemplate = template;
-        template.getMessageConverters().add(new MappingJackson2HttpMessageConverter());
+        restTemplate = new RestTemplate();
     }
 
     @BeforeEach

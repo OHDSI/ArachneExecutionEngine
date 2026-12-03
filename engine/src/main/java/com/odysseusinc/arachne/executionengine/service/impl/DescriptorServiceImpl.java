@@ -1,6 +1,7 @@
 package com.odysseusinc.arachne.executionengine.service.impl;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 import com.odysseusinc.arachne.executionengine.config.runtimeservice.RIsolatedRuntimeProperties;
 import com.odysseusinc.arachne.executionengine.model.descriptor.Descriptor;
 import com.odysseusinc.arachne.executionengine.model.descriptor.DescriptorBundle;
@@ -12,6 +13,7 @@ import com.odysseusinc.arachne.executionengine.util.ZipInputSubStream;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -37,11 +39,12 @@ import java.util.zip.ZipInputStream;
 
 @Slf4j
 @Service
+@ConditionalOnProperty(name = "runtime.local", havingValue = "false", matchIfMissing = true)
 public class DescriptorServiceImpl implements DescriptorService {
     private static final REnvParseStrategy PARSE_STRATEGY = new REnvParseStrategy();
     private static final String DESCRIPTOR_PREFIX = "descriptor";
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final JsonMapper MAPPER = JsonMapper.builderWithJackson2Defaults().build();
 
     private final Path archiveFolder;
     private final String defaultDescriptorFile;
@@ -237,7 +240,7 @@ public class DescriptorServiceImpl implements DescriptorService {
     private Descriptor deserializeDescriptor(Path path) {
         try (InputStream is = Files.newInputStream(path)) {
             return MAPPER.readValue(is, Descriptor.class);
-        } catch (IOException e) {
+        } catch (IOException | JacksonException e) {
             throw new RuntimeException("Error getting descriptor from file: " + path, e);
         }
     }

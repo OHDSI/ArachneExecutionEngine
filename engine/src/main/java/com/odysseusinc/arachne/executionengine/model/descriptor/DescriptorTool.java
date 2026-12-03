@@ -1,6 +1,6 @@
 package com.odysseusinc.arachne.executionengine.model.descriptor;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.odysseusinc.arachne.execution_engine_common.descriptor.RuntimeType;
 import com.odysseusinc.arachne.executionengine.config.runtimeservice.RIsolatedRuntimeProperties;
 import com.odysseusinc.arachne.executionengine.model.descriptor.r.RDependency;
@@ -53,7 +53,7 @@ public class DescriptorTool {
     private static void saveDescriptor(String filename, Descriptor descriptor) throws IOException {
         File f = new File(filename);
         OutputStream is = new FileOutputStream(f);
-        ObjectMapper mapper = new ObjectMapper();
+        JsonMapper mapper = JsonMapper.builderWithJackson2Defaults().build();
         mapper.writerWithDefaultPrettyPrinter().writeValue(is, descriptor);
     }
 
@@ -89,7 +89,7 @@ public class DescriptorTool {
 
     public static REnvLock getREnvLock(File file) throws IOException {
         InputStream is = Files.newInputStream(file.toPath());
-        ObjectMapper mapper = new ObjectMapper();
+        JsonMapper mapper = JsonMapper.builderWithJackson2Defaults().build();
         return mapper.readValue(is, REnvLock.class);
     }
 }

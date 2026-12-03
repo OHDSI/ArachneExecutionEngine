@@ -9,22 +9,23 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.BiConsumer;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 public class TarballROverseer extends AbstractOverseer {
     private final ScheduledExecutorService executor = new ScheduledThreadPoolExecutor(1) {{
-        setRemoveOnCancelPolicy(true);
+        setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
     }};
 
     private final Process process;
     private final BufferedReader reader;
-    private final ScheduledFuture<?> logFlush;
+    private CompletableFuture<ExecutionOutcome> abortAttempt;
 
     /**
      * Creates a new process overseer.
@@ -47,12 +48,12 @@ public class TarballROverseer extends AbstractOverseer {
         executor.schedule(() -> {
             if (process.isAlive()) {
                 log.info("Terminating [{}] after {} seconds of inactivity", id, timeout);
-                terminate();
+                terminate(null);
             }
         }, timeout, TimeUnit.SECONDS);
         log.info("For [{}], initialized watchdog job with {} seconds timeout", id, timeout);
 
-        logFlush = executor.scheduleAtFixedRate(() -> writeLogs(Stage.EXECUTE), updateInterval, updateInterval, TimeUnit.MILLISECONDS);
+        executor.scheduleAtFixedRate(this::poll, updateInterval, updateInterval, TimeUnit.MILLISECONDS);
     }
 
     @Override
@@ -61,26 +62,94 @@ public class TarballROverseer extends AbstractOverseer {
     }
 
     @Override
-    public CompletableFuture<ExecutionOutcome> abort() {
-        if (process.isAlive()) {
-            log.info("Overseer [{}] processing abort request", id);
-            if (terminate()) {
-                outcome.complete(new ExecutionOutcome(Stage.ABORTED, null, stdout.toString()));
-            } else {
-                callback.accept(Stage.ABORT, "Timed out waiting for termination");
-            }
-        } else {
-            log.info("Overseer [{}] received abort, but process exited already", id);
+    public synchronized CompletableFuture<ExecutionOutcome> abort() {
+        if (outcome.isDone()) {
+            return result;
         }
-        return result;
+        if (abortAttempt == null || abortAttempt.isDone()) {
+            // Serialize kill, log reads and exit observation on the overseer's own executor.
+            CompletableFuture<ExecutionOutcome> attempt = new CompletableFuture<>();
+            abortAttempt = attempt;
+            executor.execute(() -> {
+                try {
+                    terminate(attempt);
+                } catch (RuntimeException e) {
+                    attempt.completeExceptionally(e);
+                }
+            });
+        }
+        return abortAttempt;
     }
 
-    private void writeLogs(String stage) {
+    private void terminate(CompletableFuture<ExecutionOutcome> request) {
+        if (outcome.isDone()) {
+            if (request != null) {
+                request.complete(outcome.join());
+            }
+            return;
+        }
+        boolean killed = false;
+        if (process.isAlive()) {
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(killTimeoutSec);
+            try {
+                // The tarball launcher is a shell. Let it reap its children before killing it
+                // so that cleanup cannot remove a jail that still has R running inside.
+                for (ProcessHandle child : process.children().toList()) {
+                    killTree(child, deadline);
+                }
+                if (!process.destroyForcibly().waitFor(remaining(deadline), TimeUnit.NANOSECONDS)) {
+                    throw new TimeoutException();
+                }
+            } catch (TimeoutException | InterruptedException | ExecutionException | RuntimeException e) {
+                if (e instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                }
+                String message = e instanceof TimeoutException ? "Timed out waiting for termination"
+                        : "Unable to terminate process: " + e;
+                log.warn("Execution [{}] {}", id, message);
+                if (request != null) {
+                    request.complete(new ExecutionOutcome(Stage.ABORT, message, stdout.toString()));
+                }
+                callback.accept(Stage.ABORT, message);
+                return;
+            }
+            killed = true;
+        }
+        readLogs(killed ? Stage.ABORT : Stage.EXECUTE);
+        complete(killed && request != null, request);
+    }
+
+    private static long remaining(long deadline) {
+        return Math.max(0, deadline - System.nanoTime());
+    }
+
+    private static void killTree(ProcessHandle process, long deadline)
+            throws InterruptedException, ExecutionException, TimeoutException {
+        for (ProcessHandle child : process.children().toList()) {
+            killTree(child, deadline);
+        }
+        if (process.isAlive()) {
+            process.destroyForcibly();
+            process.onExit().get(remaining(deadline), TimeUnit.NANOSECONDS);
+        }
+    }
+
+    private void poll() {
+        readLogs(Stage.EXECUTE);
+        if (!process.isAlive()) {
+            complete(false, null);
+        }
+    }
+
+    private void readLogs(String stage) {
         try {
             char[] buffer = new char[1024];
             StringBuilder sb = new StringBuilder();
             while (reader.ready()) {
                 int read = reader.read(buffer);
+                if (read < 0) {
+                    break;
+                }
                 sb.append(buffer, 0, read);
             }
             if (sb.length() != 0) {
@@ -89,57 +158,23 @@ public class TarballROverseer extends AbstractOverseer {
                 stdout.append(delta);
                 callback.accept(stage, delta);
             }
-            // Do this after flushing the log to ensure that end of log doesn't get lost
-            if (!process.isAlive()) {
-                log.info("Overseer [{}] shutdown", id);
-                complete(process.exitValue());
-            }
-        } catch (IOException e) {
-            if (process.isAlive()) {
-                log.error("Overseer [{}] unable to read log on a live process: {}", id, e.getMessage());
-                callback.accept(stage, "=== Error reading log ===");
-                logFlush.cancel(false);
-            } else {
-                log.warn("Overseer [{}] shutdown, dead process, read log error: {}", id, e.getMessage());
-                complete(process.exitValue());
-            }
+        } catch (IOException | RuntimeException e) {
+            log.warn("Execution [{}] unable to deliver process log", id, e);
         }
     }
 
-    private void complete(int exitValue) {
-        executor.shutdown();
-        ExecutionOutcome outcome = (exitValue == 0)
-                ? new ExecutionOutcome(Stage.COMPLETED, null, stdout.toString())
-                : new ExecutionOutcome(Stage.EXECUTE, "Exit code " + exitValue, stdout.toString());
-        this.outcome.complete(outcome);
-    }
-
-    private boolean terminate() {
-        // TODO Can race with cancel?
-        writeLogs(Stage.ABORT);
-        boolean dead = waitForKill();
-        if (dead) {
-            log.info("Terminated [{}]", id);
-            executor.shutdownNow();
-            log.info("Shut down overseer for [{}]", id);
-        } else {
-            // We don't want to shut down executor in order to get some logs
-            log.error("Overseer [{}] failed to terminate analysis process", id);
+    private void complete(boolean aborted, CompletableFuture<ExecutionOutcome> request) {
+        int exitCode = process.exitValue();
+        ExecutionOutcome terminal = exitCode == 0 ? new ExecutionOutcome(Stage.COMPLETED, null, stdout.toString())
+                : aborted ? new ExecutionOutcome(Stage.ABORTED, null, stdout.toString())
+                : new ExecutionOutcome(Stage.EXECUTE, "Exit code " + exitCode, stdout.toString());
+        if (request != null) {
+            // The process has exited. The abort endpoint can reply while result callbacks clean the jail.
+            request.complete(terminal);
         }
-        return dead;
-    }
-
-    private boolean waitForKill() {
-        try {
-            // Will not kill whole process tree on windows. The fundamental problem here is that (unlike Unix)
-            // Windows doesn't maintain parent-child relationships between processes. A process can kill
-            // its own immediate children, but not 'grand-children' because it has no way of finding them.
-            return process.destroyForcibly().waitFor(killTimeoutSec, TimeUnit.SECONDS);
-        } catch (InterruptedException e) {
-            log.info("Overseer [{}] interrupted waiting for process termination", id);
-            return false;
+        outcome.complete(terminal);
+        synchronized (this) {
+            executor.shutdown();
         }
     }
-
-
 }

@@ -14,6 +14,8 @@ logging:
     root: INFO
     com.odysseusinc.arachne.executionengine.execution.r.DockerOverseer: DEBUG
 spring:
+  jackson:
+    use-jackson2-defaults: true
   jmx:
     unique-names: true
   servlet:
@@ -74,6 +76,7 @@ drivers:
     oracle: /oracle
     snowflake: /snowflake
     spark: /spark
+    iris: /iris
 bulkload:
   enableMPP: false
   hive:
