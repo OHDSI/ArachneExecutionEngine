@@ -24,6 +24,7 @@ import jakarta.annotation.PostConstruct;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.exception.ExceptionUtils;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -49,6 +50,7 @@ import static com.odysseusinc.arachne.executionengine.execution.r.DockerPullPoli
 import static com.odysseusinc.arachne.executionengine.execution.r.DockerPullPolicy.NEVER;
 
 @Service
+@ConditionalOnProperty(name = "runtime.local", havingValue = "false", matchIfMissing = true)
 @Slf4j
 public class DockerService extends RService implements AutoCloseable {
     private static final String WORKDIR = "/etc/analysis";

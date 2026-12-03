@@ -86,7 +86,7 @@ public abstract class RService {
     protected abstract Overseer analyze(AnalysisSyncRequestDTO analysis, File analysisDir, Integer updateInterval, Map<String, String> env, BiConsumer<String, String> callback);
 
     private Map<String, String> buildRuntimeEnvVariables(DataSourceUnsecuredDTO dataSource, AuthEffects auth, Map<String, String> extraEnv) {
-        Map<String, String> environment = new HashMap<>();
+        Map<String, String> environment = new HashMap<>(runtimeDefaults());
         environment.put(RUNTIME_ENV_DATA_SOURCE_NAME, RService.sanitizeFilename(dataSource.getName()));
         environment.put(RUNTIME_ENV_DBMS_USERNAME, dataSource.getUsername());
         environment.put(RUNTIME_ENV_DBMS_PASSWORD, dataSource.getPassword());
@@ -97,11 +97,6 @@ public abstract class RService {
         environment.put(RUNTIME_ENV_RESULT_SCHEMA, dataSource.getResultSchema());
         environment.put(RUNTIME_ENV_COHORT_TARGET_TABLE, dataSource.getCohortTargetTable());
         environment.put(RUNTIME_ENV_DRIVER_PATH, drivers.getPath(dataSource.getType()));
-        environment.put(RUNTIME_ENV_PATH_KEY, RUNTIME_ENV_PATH_VALUE);
-        environment.put(RUNTIME_ENV_HOME_KEY, getUserHome());
-        environment.put(RUNTIME_ENV_HOSTNAME_KEY, RUNTIME_ENV_HOSTNAME_VALUE);
-        environment.put(RUNTIME_ENV_LANG_KEY, RUNTIME_ENV_LANG_VALUE);
-        environment.put(RUNTIME_ENV_LC_ALL_KEY, RUNTIME_ENV_LC_ALL_VALUE);
         Optional.ofNullable(extraEnv).ifPresent(environment::putAll);
         if (auth instanceof AddEnvironmentVariables) {
             // TODO Abstraction failure: While RService doesn't contain any hardcode is specific to auth type, jail.sh script does.
@@ -132,6 +127,14 @@ public abstract class RService {
             environment.put("HADOOP_USER_NAME", hiveBulkLoadProperties.getHadoop().getUsername());
         }
         environment.put("HIVE_NODE_PORT", Integer.toString(hiveBulkLoadProperties.getHadoop().getPort()));
+    }
+
+    protected Map<String, String> runtimeDefaults() {
+        return Map.of(RUNTIME_ENV_PATH_KEY, RUNTIME_ENV_PATH_VALUE,
+                RUNTIME_ENV_HOME_KEY, getUserHome(),
+                RUNTIME_ENV_HOSTNAME_KEY, RUNTIME_ENV_HOSTNAME_VALUE,
+                RUNTIME_ENV_LANG_KEY, RUNTIME_ENV_LANG_VALUE,
+                RUNTIME_ENV_LC_ALL_KEY, RUNTIME_ENV_LC_ALL_VALUE);
     }
 
     private String getUserHome() {

@@ -13,6 +13,7 @@ import com.odysseusinc.arachne.executionengine.util.ZipInputSubStream;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -38,6 +39,7 @@ import java.util.zip.ZipInputStream;
 
 @Slf4j
 @Service
+@ConditionalOnProperty(name = "runtime.local", havingValue = "false", matchIfMissing = true)
 public class DescriptorServiceImpl implements DescriptorService {
     private static final REnvParseStrategy PARSE_STRATEGY = new REnvParseStrategy();
     private static final String DESCRIPTOR_PREFIX = "descriptor";
