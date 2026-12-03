@@ -34,7 +34,11 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
+import org.springframework.http.converter.HttpMessageConverters;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.web.client.RestTemplate;
+import tools.jackson.databind.cfg.DateTimeFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 import javax.net.ssl.SSLContext;
 import java.security.KeyManagementException;
@@ -47,7 +51,12 @@ public class IntegrationConfig {
 
     @Bean(name = "nodeRestTemplate")
     public RestTemplate centralRestTemplate(HttpClient httpClient) {
-        return new RestTemplate(new HttpComponentsClientHttpRequestFactory(httpClient));
+        // DataNode and WebAPI callbacks historically use epoch milliseconds for Date fields.
+        JsonMapper mapper = JsonMapper.builder().enable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS).build();
+        RestTemplate template = new RestTemplate(HttpMessageConverters.forClient()
+                .withJsonConverter(new JacksonJsonHttpMessageConverter(mapper)).build());
+        template.setRequestFactory(new HttpComponentsClientHttpRequestFactory(httpClient));
+        return template;
     }
 
     @Configuration
