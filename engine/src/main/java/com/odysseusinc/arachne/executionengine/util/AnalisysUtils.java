@@ -23,11 +23,15 @@
 package com.odysseusinc.arachne.executionengine.util;
 
 import lombok.extern.slf4j.Slf4j;
-import net.lingala.zip4j.exception.ZipException;
+import org.apache.commons.io.FileUtils;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.FileSystems;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
@@ -91,41 +95,52 @@ public class AnalisysUtils {
     }
 
     public static File extractFiles(List<MultipartFile> files, String parentDir, boolean compressed) throws IOException {
-        Path parent = new File(parentDir).toPath();
+        Path parent = Path.of(parentDir);
         Path directory = Files.createTempDirectory(parent, "exec-");
-        File temporaryDir = directory.toFile();
-        if (compressed) {
-            decompressToDir(temporaryDir, files);
-        } else {
-            writeContentToDir(temporaryDir, files);
-        }
-        return temporaryDir;
-    }
-
-    private static void writeContentToDir(File parent, List<MultipartFile> files) {
-
-        files.forEach(file -> {
-            try {
-                com.google.common.io.Files.write(file.getBytes(), new File(parent, file.getOriginalFilename()));
-            } catch (IOException ex) {
-                log.error("File writing error", ex);
-            }
-        });
-    }
-
-    private static void decompressToDir(File parent, List<MultipartFile> files) throws IOException, ZipException {
-
-        File temporaryDir = com.google.common.io.Files.createTempDir();
-        writeContentToDir(temporaryDir, files);
         try {
-            // TODO. Temp solution - this will not work correct with splitted archives
-            List<File> fileList = getDirectoryItems(temporaryDir);
-            for (File zippedFile : fileList) {
-                ZipUtils.unzipFiles(zippedFile, parent);
+            if (compressed) {
+                Path archives = Files.createTempDirectory(parent, "archives-");
+                try {
+                    List<Path> staged = writeUploads(archives, files);
+                    for (Path archive : staged.stream().sorted().toList()) {
+                        ZipUtils.unzipFiles(archive.toFile(), directory.toFile());
+                    }
+                } finally {
+                    FileUtils.deleteDirectory(archives.toFile());
+                }
+            } else {
+                writeUploads(directory, files);
             }
-        } finally {
-            org.apache.commons.io.FileUtils.deleteQuietly(temporaryDir);
+            return directory.toFile();
+        } catch (IOException | RuntimeException e) {
+            FileUtils.deleteDirectory(directory.toFile());
+            throw e;
         }
     }
 
+    private static List<Path> writeUploads(Path directory, List<MultipartFile> files) throws IOException {
+        List<Path> staged = new ArrayList<>();
+        for (MultipartFile file : files) {
+            String name = file.getOriginalFilename();
+            if (name == null || name.isBlank() || name.equals(".") || name.equals("..")
+                    || name.contains("/") || name.contains("\\") || name.contains(":") || name.indexOf('\0') >= 0) {
+                throw new InvalidUploadException("Each uploaded part requires a plain filename.");
+            }
+            Path target = directory.resolve(name);
+            try (InputStream input = file.getInputStream()) {
+                Files.copy(input, target);
+            } catch (FileAlreadyExistsException e) {
+                throw new InvalidUploadException("Uploaded filenames must be unique.");
+            }
+            staged.add(target);
+        }
+        return staged;
+    }
+
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    private static class InvalidUploadException extends IOException {
+        InvalidUploadException(String message) {
+            super(message);
+        }
+    }
 }
