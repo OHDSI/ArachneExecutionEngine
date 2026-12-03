@@ -22,16 +22,13 @@
 
 package com.odysseusinc.arachne.executionengine.execution;
 
-import com.google.common.io.Files;
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisExecutionStatusDTO;
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisRequestDTO;
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisResultDTO;
 import com.odysseusinc.arachne.executionengine.aspect.FileDescriptorCount;
-import com.odysseusinc.arachne.executionengine.util.AnalisysUtils;
+import com.odysseusinc.arachne.executionengine.util.ResultFiles;
 import com.odysseusinc.arachne.executionengine.util.AutoCloseWrapper;
-import com.odysseusinc.arachne.executionengine.util.ZipUtils;
 import lombok.extern.slf4j.Slf4j;
-import net.lingala.zip4j.exception.ZipException;
 import org.apache.commons.io.FileUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -50,11 +47,10 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 @Slf4j
 @Service
@@ -85,37 +81,27 @@ public class CallbackService {
 
     public AutoCloseWrapper<List<FileSystemResource>> packResults(
             AnalysisRequestDTO analysis, File resultDir, Boolean compressedResult, Long chunkSize
-    ) throws ZipException {
-        Long id = analysis.getId();
-        File zipDir = Files.createTempDir();
-        Runnable cleanup = cleanupResults ? () -> Stream.of(resultDir, zipDir).forEach(FileUtils::deleteQuietly) : () -> {};
+    ) throws IOException {
+        ResultFiles snapshot = null;
         try {
-            int resultFilesCnt = AnalisysUtils.getDirectoryItems(resultDir).size();
-            log.info("Execution [{}] produced {} result files", id, resultFilesCnt);
-
+            snapshot = ResultFiles.collect(resultDir.toPath(), analysis.getResultExclusions());
             List<File> files = compressedResult
-                    ? getCompressedResults(analysis, resultDir, chunkSize, id, zipDir)
-                    : AnalisysUtils.getDirectoryItemsExclude(resultDir, AnalisysUtils.EXCLUDE_JARS_MATCHER);
-            List<FileSystemResource> resources = files.stream().map(FileSystemResource::new).collect(Collectors.toList());
-            return AutoCloseWrapper.of(resources, cleanup);
-        } catch (RuntimeException | ZipException e) {
-            cleanup.run();
-            throw e;
-        }
-    }
-
-    private List<File> getCompressedResults(AnalysisRequestDTO analysis, File resultDir, Long chunkSize, Long id, File zipDir) throws ZipException {
-        final File archive = new File(zipDir, id + "_result.zip");
-        log.info("Adding folder [{}] to zip [{}] with chunk size = {}", resultDir.getAbsolutePath(), archive.getAbsolutePath(), chunkSize);
-        try {
-            final File dir = ZipUtils.compressAndSplit(resultDir, archive, chunkSize, analysis.getResultExclusions());
-            return AnalisysUtils.getDirectoryItemsExclude(dir, AnalisysUtils.EXCLUDE_JARS_MATCHER);
-        } catch (ZipException ex) {
-            log.error(ex.getMessage());
-            if (log.isDebugEnabled()) {
-                log.debug("Stacktrace: ", ex);
+                    ? snapshot.compress(analysis.getId() + "_result.zip", chunkSize) : snapshot.files();
+            ResultFiles prepared = snapshot;
+            return AutoCloseWrapper.of(files.stream().map(FileSystemResource::new).toList(), () -> {
+                prepared.close();
+                if (cleanupResults) {
+                    FileUtils.deleteQuietly(resultDir);
+                }
+            });
+        } catch (IOException | RuntimeException e) {
+            if (snapshot != null) {
+                snapshot.close();
             }
-            throw ex;
+            if (cleanupResults) {
+                FileUtils.deleteQuietly(resultDir);
+            }
+            throw e;
         }
     }
 

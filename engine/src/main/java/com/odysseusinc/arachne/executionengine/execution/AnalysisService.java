@@ -41,7 +41,7 @@ import com.odysseusinc.arachne.executionengine.execution.r.RRuntime;
 import com.odysseusinc.arachne.executionengine.service.CdmMetadataService;
 import com.odysseusinc.arachne.executionengine.util.AutoCloseWrapper;
 import lombok.extern.slf4j.Slf4j;
-import net.lingala.zip4j.exception.ZipException;
+import java.io.IOException;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Validate;
 import org.apache.commons.lang3.tuple.Pair;
@@ -217,7 +217,7 @@ public class AnalysisService {
                     String url = analysis.getResultCallback();
                     try (AutoCloseWrapper<List<FileSystemResource>> results = callbackService.packResults(analysis, analysisDir, compressedResult, chunkSize)) {
                         callbackService.sendResults(result, results.getValue(), url, password);
-                    } catch (ZipException | RuntimeException exception) {
+                    } catch (IOException | RuntimeException exception) {
                         result.setError(outcome.addError("Error processing result files: " + exception.getMessage()).getError());
                         callbackService.sendResults(result, null, url, password);
                     }

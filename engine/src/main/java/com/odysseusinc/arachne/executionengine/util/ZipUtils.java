@@ -22,39 +22,21 @@
 
 package com.odysseusinc.arachne.executionengine.util;
 
-import static org.apache.commons.lang3.StringUtils.split;
-
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.PathMatcher;
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
-import java.util.stream.Collectors;
+import java.util.zip.ZipOutputStream;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import net.lingala.zip4j.ZipFile;
-import net.lingala.zip4j.exception.ZipException;
 import net.lingala.zip4j.model.UnzipParameters;
-import net.lingala.zip4j.model.FileHeader;
 import net.lingala.zip4j.model.ZipParameters;
 import net.lingala.zip4j.model.enums.CompressionLevel;
-import net.lingala.zip4j.model.enums.CompressionMethod;
-import org.springframework.util.AntPathMatcher;
 
-@Slf4j
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public class ZipUtils {
-    private static final AntPathMatcher matcher = new AntPathMatcher();
-    private static final String DELETE_IN_ZIP_ERROR = "Error deleting file in zip archive. Skipped";
-    private static final PathMatcher ZIP_FILES_MATCHER = FileSystems.getDefault().getPathMatcher("glob:**.zip");
-    private static final PathMatcher RENV_FILES_MATCHER = FileSystems.getDefault()
-            .getPathMatcher("glob:{,**/}renv{,/**}");
-
     public static void unzipFiles(File zipArchive, File destination) throws IOException {
         UnzipParameters options = new UnzipParameters();
         options.setExtractSymbolicLinks(false);
@@ -63,83 +45,22 @@ public class ZipUtils {
         }
     }
 
-    public static File compressAndSplit(File folder, File zipArchive, Long maximumSize, String exclusions)
-            throws ZipException {
-
-        File zipDir = new File(zipArchive.getParent());
-        try {
-            Files.createDirectories(zipDir.toPath());
-            ZipFile zipFile = new ZipFile(zipArchive);
-
-            ZipParameters parameters = new ZipParameters();
-            parameters.setCompressionMethod(CompressionMethod.DEFLATE);
-            // High compression level was set selected as possible fix for a bug:
-            // http://www.lingala.net/zip4j/forum/index.php?topic=225.0
-            parameters.setCompressionLevel(CompressionLevel.MAXIMUM);
-            parameters.setIncludeRootFolder(false);
-            parameters.setReadHiddenFiles(false);
-
-            parameters.setDefaultFolderPath(folder.getAbsolutePath());
-            ArrayList<File> filesToAdd = filterFiles(folder.toPath(), exclusions);
-
-            if (maximumSize != null) {
-                zipFile.createSplitZipFile(filesToAdd, parameters, true, maximumSize);
-            } else {
-                zipFile.addFiles(filesToAdd, parameters);
+    static void compressAndSplit(Path root, List<File> files, Path archive, Long maximumSize) throws IOException {
+        if (files.isEmpty()) {
+            try (var zip = new ZipOutputStream(Files.newOutputStream(archive))) {
+                zip.finish();
             }
-        } catch (ZipException zipException) {
-            throw new ZipException(String.format("Zip exception [folder: %s, zipArchive: %s]: %s",
-                    folder.getAbsolutePath(), zipArchive.getAbsolutePath(), zipException.getMessage()), zipException);
-        } catch (IOException ioException) {
-            log.error(ioException.getMessage(), ioException);
-            throw new IORuntimeException(ioException.getMessage());
+            return;
         }
-        return zipDir;
-    }
-
-    private static ArrayList<File> filterFiles(Path folderPath, String exclusions) throws IOException {
-
-        List<String> patterns = Arrays.asList(split(exclusions, ","));
-
-        ArrayList<File> files = Files.walk(folderPath)
-                .filter(path -> !RENV_FILES_MATCHER.matches(folderPath.relativize(path))
-                        && !isExcluded(patterns, folderPath.relativize(path).toString().replace(File.separatorChar, '/')))
-                .filter(path -> !Files.isDirectory(path))
-                .map(Path::toFile).collect(Collectors.toCollection(ArrayList::new));
-
-        files.stream()
-                .filter(file -> ZIP_FILES_MATCHER.matches(file.toPath()))
-                .forEach(file -> filterFilesInZip(patterns, file));
-
-        return files;
-    }
-
-    private static boolean isExcluded(List<String> patterns, String fileName) {
-
-        return patterns.stream()
-                .anyMatch(pattern -> matcher.match(pattern.trim().replace(File.separatorChar, '/'), fileName));
-    }
-
-    public static void filterFilesInZip(List<String> patterns, File file) {
-        try {
-            ZipFile zipFile = new ZipFile(file);
-            List<FileHeader> headersList = zipFile.getFileHeaders();
-            List<String> headersToDelete = new ArrayList<>();
-            headersList.forEach(header -> {
-                String fileName = header.getFileName();
-                if (isExcluded(patterns, fileName)) {
-                    headersToDelete.add(fileName);
-                }
-            });
-            headersToDelete.forEach(header -> {
-                try {
-                    zipFile.removeFile(header);
-                } catch (final ZipException e) {
-                    log.warn(DELETE_IN_ZIP_ERROR, e);
-                }
-            });
-        } catch (final ZipException e) {
-            log.warn(DELETE_IN_ZIP_ERROR, e);
+        ZipParameters parameters = new ZipParameters();
+        parameters.setCompressionLevel(CompressionLevel.MAXIMUM);
+        parameters.setDefaultFolderPath(root.toString());
+        try (ZipFile zip = new ZipFile(archive.toFile())) {
+            if (maximumSize == null) {
+                zip.addFiles(files, parameters);
+            } else {
+                zip.createSplitZipFile(files, parameters, true, maximumSize);
+            }
         }
     }
 }
