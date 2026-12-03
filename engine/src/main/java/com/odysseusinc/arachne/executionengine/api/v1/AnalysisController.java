@@ -117,6 +117,11 @@ public class AnalysisController {
                 "The execution engine no longer supports Kerberos authentication.");
     }
 
+    @ExceptionHandler(CallbackService.InvalidCallbackDestination.class)
+    public ProblemDetail invalidCallback(CallbackService.InvalidCallbackDestination e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+    }
+
     @ApiOperation(value = "Status for analysis")
     @GetMapping(value = "/status", produces = MediaType.APPLICATION_JSON_VALUE)
     public EngineStatus status(@RequestParam(value = "id", required = false) List<Long> ids) {
@@ -141,8 +146,9 @@ public class AnalysisController {
 
         validateAuthentication(analysisRequest);
         Long id = analysisRequest.getId();
+        callbackService.validateCallbacks(analysisRequest);
         try {
-            log.info("Request [{}] for [{}] received", id, analysisRequest.getResultCallback());
+            log.info("Request [{}] received", id);
             File analysisDir = AnalisysUtils.extractFiles(files, analysisParentDir, compressed);
             Integer extracted = Optional.ofNullable(analysisDir.list()).map(dir -> dir.length).orElse(-1);
             log.info("Request [{}] extracted {} files to [{}]", id, extracted, analysisDir.getAbsolutePath());

@@ -22,6 +22,7 @@
 
 package com.odysseusinc.arachne.executionengine.config;
 
+import com.odysseusinc.arachne.executionengine.config.properties.CallbackDestinations;
 import org.apache.hc.client5.http.classic.HttpClient;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
@@ -32,6 +33,7 @@ import org.apache.hc.client5.http.ssl.SSLConnectionSocketFactory;
 import org.apache.hc.client5.http.ssl.TrustAllStrategy;
 import org.apache.hc.core5.ssl.SSLContextBuilder;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.ssl.SslBundle;
 import org.springframework.boot.ssl.SslBundles;
 import org.springframework.context.annotation.Bean;
@@ -50,6 +52,7 @@ import java.security.NoSuchAlgorithmException;
 
 
 @Configuration
+@EnableConfigurationProperties(CallbackDestinations.class)
 public class IntegrationConfig {
 
     @Bean(name = "nodeRestTemplate")
@@ -70,7 +73,7 @@ public class IntegrationConfig {
             SSLContext context = SSLContextBuilder.create().loadTrustMaterial(TrustAllStrategy.INSTANCE).build();
             SSLConnectionSocketFactory socketFactory = new SSLConnectionSocketFactory(context, NoopHostnameVerifier.INSTANCE);
             HttpClientConnectionManager connectionManager = PoolingHttpClientConnectionManagerBuilder.create().setSSLSocketFactory(socketFactory).build();
-            return HttpClients.custom().setConnectionManager(connectionManager).build();
+            return HttpClients.custom().disableRedirectHandling().setConnectionManager(connectionManager).build();
         }
     }
 
@@ -81,7 +84,7 @@ public class IntegrationConfig {
         @Bean
         public HttpClient getHttpClient(SslBundles bundles) {
             if (!bundles.getBundleNames().contains("callbacks")) {
-                return HttpClients.createDefault();
+                return HttpClients.custom().disableRedirectHandling().build();
             }
 
             SslBundle bundle = bundles.getBundle("callbacks");
@@ -91,7 +94,7 @@ public class IntegrationConfig {
                     .setCiphers(bundle.getOptions().getCiphers())
                     .buildClassic();
             var connections = PoolingHttpClientConnectionManagerBuilder.create().setTlsSocketStrategy(tls).build();
-            return HttpClients.custom().setConnectionManager(connections).build();
+            return HttpClients.custom().disableRedirectHandling().setConnectionManager(connections).build();
         }
     }
 }
