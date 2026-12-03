@@ -64,13 +64,34 @@ On startup, the list of descriptors and docker images is printed in logs for the
       2024-09-24 11:38:05.487  INFO : DOCKER image [sha256:2d3be87a6dba17c22b5f713aa312f92af25b9a42bdaae8d3a8d21ba278015c54]: [odysseusinc/r-hades:2023q3v2]
       2024-09-24 11:38:05.488  INFO : DOCKER image [sha256:1d5e30e6cf52d27fabcff618f3d2a61b766ed792f4d585dc2127ac2f3d993699]: [odysseusinc/r-hades:2023q3]
 
-## Build with Impala JDBC driver
+## JDBC drivers and Maven profiles
 
-The optional `impala` Maven profile expects a separately supplied `ImpalaJDBC42.jar` in `/impala/` by default. To use another directory, set `impala.classpath` when building:
+The default engine includes PostgreSQL, Amazon Redshift, Microsoft SQL Server, jTDS and Oracle JDBC. Microsoft’s driver enables TLS certificate validation by default. For `jdbc:sqlserver:` connections, configure a trusted issuing CA and use a hostname covered by the server certificate. The legacy `jdbc:jtds:` URL selects jTDS.
+
+Select optional drivers from the repository root, for example:
 
 ```bash
+mvn -Pdatabricks,snowflake -DskipDockerBuild=true clean verify
+```
+
+| Maven profile | Driver and setup |
+| --- | --- |
+| `databricks` | Downloads the official Databricks JDBC driver from Maven Central. Submit analyses with the `SPARK` data source type and either a `jdbc:databricks:` or legacy `jdbc:spark:` URL. |
+| `spark` | Uses the legacy Simba driver (2.6.40.1071) supplied as `/databricks/DatabricksJDBC42.jar`. Set `spark.classpath` for another directory. Choose either `spark` or `databricks` for each engine build because the two drivers register the same JDBC class. |
+| `snowflake` | Downloads Snowflake JDBC 5 with native libraries for supported 64-bit Linux, macOS and Windows systems. The engine process needs a writable temporary directory from which it can load native code. |
+| `hive` | Downloads the Apache HiveServer2 standalone JDBC client from Maven Central. |
+| `bigquery` | Uses the Simba BigQuery JDBC driver. Run `mvn -f drivers/bigquery/pom.xml install` once before building the engine with this profile. Use the same Maven local repository for both commands. |
+| `impala` | Supply Cloudera’s 2.6.42.1076 `ImpalaJDBC42.jar` in `/impala` or set `impala.classpath`. |
+| `netezza` | Supply the IBM driver distributed with your Netezza client. The profile defaults to `/netezza/nzjdbc-1.0.jar`. The `1.0` is a local Maven label. Override `netezza.classpath` and `netezza.version` for another directory or label. |
+
+For Spark, Impala and Netezza, initialize the local driver artifact before the first package build. For example:
+
+```bash
+mvn -pl engine -Pimpala -Dimpala.classpath=/path/to/driver initialize
 mvn -Pimpala -Dimpala.classpath=/path/to/driver clean install
 ```
+
+The packaged executable sets the Java 25 options used for Databricks Arrow and Snowflake native access when those profiles are enabled. R analyses load their own JDBC drivers from the runtime’s `JDBC_DRIVER_PATH`. Update the driver files in each R environment separately.
 
 ## Running tests
 

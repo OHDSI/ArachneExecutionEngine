@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0">
-    <!-- The default build needs Central, OHDSI (SqlRender) and Alfresco (sqljdbc4). -->
+    <!-- The default build needs Central and OHDSI (SqlRender). -->
     <mirrors>
         <mirror>
             <id>ci-central</id>
-            <mirrorOf>*,!ohdsi,!alfresco</mirrorOf>
+            <mirrorOf>*,!ohdsi</mirrorOf>
             <url>https://repo.maven.apache.org/maven2</url>
         </mirror>
     </mirrors>

@@ -111,17 +111,16 @@
             <version>2.3.0</version>
         </dependency>
 
-        <!-- https://mvnrepository.com/artifact/com.microsoft.sqlserver/sqljdbc4 -->
         <dependency>
             <groupId>com.microsoft.sqlserver</groupId>
-            <artifactId>sqljdbc4</artifactId>
-            <version>4.0</version>
+            <artifactId>mssql-jdbc</artifactId>
+            <version>13.6.3.jre11</version>
         </dependency>
 
         <dependency>
             <groupId>com.oracle.database.jdbc</groupId>
-            <artifactId>ojdbc8</artifactId>
-            <version>12.2.0.1</version>
+            <artifactId>ojdbc17</artifactId>
+            <version>23.26.4.0.0</version>
         </dependency>
 
         <dependency>
@@ -183,7 +182,7 @@
             <id>impala</id>
             <properties>
                 <impala.classpath>/impala/</impala.classpath>
-                <impala.driver.version>2.6.15</impala.driver.version>
+                <impala.driver.version>2.6.42.1076</impala.driver.version>
             </properties>
             <dependencies>
                 <!-- Impala driver -->
@@ -229,93 +228,20 @@
         <profile>
             <id>hive</id>
             <properties>
-                <hive-jdbc.version>3.1.2</hive-jdbc.version>
+                <hive-jdbc.version>4.2.1</hive-jdbc.version>
             </properties>
             <dependencies>
                 <dependency>
                     <groupId>org.apache.hive</groupId>
                     <artifactId>hive-jdbc</artifactId>
                     <version>${hive-jdbc.version}</version>
+                    <classifier>standalone</classifier>
                     <exclusions>
                         <exclusion>
-                            <groupId>org.apache.tomcat</groupId>
+                            <groupId>*</groupId>
                             <artifactId>*</artifactId>
                         </exclusion>
-                        <exclusion>
-                            <groupId>org.eclipse.jetty</groupId>
-                            <artifactId>*</artifactId>
-                        </exclusion>
-                        <exclusion>
-                            <artifactId>slf4j-log4j12</artifactId>
-                            <groupId>org.slf4j</groupId>
-                        </exclusion>
-                        <exclusion>
-                            <artifactId>log4j</artifactId>
-                            <groupId>log4j</groupId>
-                        </exclusion>
-                        <exclusion>
-                            <artifactId>servlet-api</artifactId>
-                            <groupId>javax.servlet</groupId>
-                        </exclusion>
-                        <exclusion>
-                            <groupId>com.zaxxer</groupId>
-                            <artifactId>HikariCP</artifactId>
-                        </exclusion>
-                        <exclusion>
-                            <groupId>com.zaxxer</groupId>
-                            <artifactId>HikariCP-java7</artifactId>
-                        </exclusion>
-                        <exclusion>
-                            <groupId>javax.ws.rs</groupId>
-                            <artifactId>javax.ws.rs-api</artifactId>
-                        </exclusion>
-                        <exclusion>
-                            <groupId>com.sun.jersey</groupId>
-                            <artifactId>jersey-server</artifactId>
-                        </exclusion>
-                        <exclusion>
-                            <groupId>com.sun.jersey</groupId>
-                            <artifactId>jersey-core</artifactId>
-                        </exclusion>
-                        <exclusion>
-                            <groupId>com.sun.jersey</groupId>
-                            <artifactId>jersey-client</artifactId>
-                        </exclusion>
-                        <exclusion>
-                            <groupId>com.sun.jersey</groupId>
-                            <artifactId>jersey-json</artifactId>
-                        </exclusion>
-                        <exclusion>
-                            <groupId>com.tdunning</groupId>
-                            <artifactId>json</artifactId>
-                        </exclusion>
                     </exclusions>
-                </dependency>
-                <dependency>
-                    <groupId>com.sun.jersey</groupId>
-                    <artifactId>jersey-server</artifactId>
-                    <version>1.19.4</version>
-                </dependency>
-                <dependency>
-                    <groupId>com.sun.jersey</groupId>
-                    <artifactId>jersey-core</artifactId>
-                    <version>1.19.4</version>
-                    <exclusions>
-                        <exclusion>
-                            <groupId>javax.ws.rs</groupId>
-                            <artifactId>jsr311-api</artifactId>
-                        </exclusion>
-                    </exclusions>
-                </dependency>
-                <dependency>
-                    <groupId>com.sun.jersey</groupId>
-                    <artifactId>jersey-client</artifactId>
-                    <version>1.19.4</version>
-                </dependency>
-                <dependency>
-                    <groupId>com.sun.jersey</groupId>
-                    <artifactId>jersey-json</artifactId>
-                    <version>1.19.4</version>
                 </dependency>
             </dependencies>
         </profile>
@@ -325,7 +251,7 @@
                 <dependency>
                     <groupId>com.odysseusinc.executionengine.drivers</groupId>
                     <artifactId>google-bigquery-simba-jdbc42</artifactId>
-                    <version>1.6.2.1003</version>
+                    <version>1.8.3.1002</version>
                 </dependency>
             </dependencies>
         </profile>
@@ -366,6 +292,51 @@
                                 </configuration>
                             </execution>
                         </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <profile>
+            <id>databricks</id>
+            <dependencies>
+                <dependency>
+                    <groupId>com.databricks</groupId>
+                    <artifactId>databricks-jdbc</artifactId>
+                    <version>3.4.6</version>
+                </dependency>
+            </dependencies>
+            <build>
+                <plugins>
+                    <plugin>
+                        <artifactId>maven-enforcer-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>check-databricks-driver</id>
+                                <goals>
+                                    <goal>enforce</goal>
+                                </goals>
+                                <configuration>
+                                    <rules>
+                                        <bannedDependencies>
+                                            <excludes>
+                                                <exclude>com.databricks:client</exclude>
+                                            </excludes>
+                                            <message>Choose either -Pdatabricks or -Pspark. Both drivers register com.databricks.client.jdbc.Driver.</message>
+                                        </bannedDependencies>
+                                    </rules>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <artifactId>maven-jar-plugin</artifactId>
+                        <configuration>
+                            <archive>
+                                <manifestEntries>
+                                    <Add-Opens>java.base/java.nio</Add-Opens>
+                                </manifestEntries>
+                            </archive>
+                        </configuration>
                     </plugin>
                 </plugins>
             </build>
@@ -414,15 +385,29 @@
             <id>snowflake</id>
             <properties>
                 <snowflake.enabled>true</snowflake.enabled>
-                <snowflake.driver.version>3.22.0</snowflake.driver.version>
+                <snowflake.driver.version>5.0.0</snowflake.driver.version>
             </properties>
             <dependencies>
                 <dependency>
                     <groupId>net.snowflake</groupId>
-                    <artifactId>snowflake-jdbc</artifactId>
+                    <artifactId>snowflake-jdbc-native-all</artifactId>
                     <version>${snowflake.driver.version}</version>
                 </dependency>
             </dependencies>
+            <build>
+                <plugins>
+                    <plugin>
+                        <artifactId>maven-jar-plugin</artifactId>
+                        <configuration>
+                            <archive>
+                                <manifestEntries>
+                                    <Enable-Native-Access>ALL-UNNAMED</Enable-Native-Access>
+                                </manifestEntries>
+                            </archive>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
         </profile>
     </profiles>
 
@@ -598,10 +583,6 @@
                 <updatePolicy>always</updatePolicy>
             </snapshots>
             <url>https://nexus.odysseusinc.com/repository/community-libs-release-local</url>
-        </repository>
-        <repository>
-            <id>alfresco</id>
-            <url>https://artifacts.alfresco.com/nexus/content/repositories/public/</url>
         </repository>
         <repository>
             <id>redshift</id>
