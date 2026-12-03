@@ -1,0 +1,19 @@
+README.md
+  s_1d53b1a66ee111::t_1408627e6ca208 69-73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "24ee10282f291c716541e5809990e20425ee1e85",
+  "prompts": {},
+  "sessions": {
+    "s_1d53b1a66ee111": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23bf8-244a-7d62-aecb-44a590e88c97",
+        "model": "unknown"
+      },
+      "human_author": "konstjar <user@example.com>"
+    }
+  }
+}
