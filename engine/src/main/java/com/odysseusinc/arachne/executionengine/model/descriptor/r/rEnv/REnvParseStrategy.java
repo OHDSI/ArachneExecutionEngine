@@ -1,19 +1,19 @@
 package com.odysseusinc.arachne.executionengine.model.descriptor.r.rEnv;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 import com.odysseusinc.arachne.executionengine.model.descriptor.ParseStrategy;
 import com.odysseusinc.arachne.executionengine.model.descriptor.r.RExecutionRuntime;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.File;
-import java.io.IOException;
 import java.io.InputStream;
 import java.util.Optional;
 
 @Slf4j
 public class REnvParseStrategy implements ParseStrategy {
     private static final String RENV_LOCK = "renv.lock";
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final JsonMapper mapper = JsonMapper.builderWithJackson2Defaults().build();
 
     @SuppressWarnings("OptionalAssignedToNull")
     @Override
@@ -22,7 +22,7 @@ public class REnvParseStrategy implements ParseStrategy {
             try {
                 REnvLock lock = mapper.readValue(is, REnvLock.class);
                 return Optional.of(RExecutionRuntime.fromREnvLock(lock));
-            } catch (IOException e) {
+            } catch (JacksonException e) {
                 log.warn("Error parsing [{}] as renv.lock: {}", name, e.getMessage());
                 return Optional.empty();
             }

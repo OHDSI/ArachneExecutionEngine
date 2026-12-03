@@ -1,7 +1,7 @@
 package com.odysseusinc.arachne.executionengine.service.versiondetector;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.odysseusinc.arachne.executionengine.exceptions.ExecutionEngineRuntimeException;
@@ -50,7 +50,7 @@ public class CDMSchemaProvider {
 
     private TreeMap<String, Map<String, List<String>>> loadResource(String resource) {
 
-        ObjectMapper mapper = new ObjectMapper();
+        JsonMapper mapper = JsonMapper.builderWithJackson2Defaults().build();
         try (Reader reader = new InputStreamReader(getClass().getResourceAsStream(resource))) {
             return mapper.readValue(reader, TREE_MAP_TYPE_REFERENCE);
         } catch (Exception e) {
