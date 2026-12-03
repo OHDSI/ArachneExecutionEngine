@@ -3,10 +3,6 @@ server:
   ssl:
     enabled: true
     strictMode: true
-    key-store: classpath:keystore.jks
-    key-store-password: odysseus
-    key-password: odysseus
-    key-alias: arachne
   port: 8888
 
 logging:
