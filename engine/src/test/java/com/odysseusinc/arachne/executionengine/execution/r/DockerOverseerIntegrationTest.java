@@ -41,8 +41,7 @@ class DockerOverseerIntegrationTest {
     private final List<String> startedContainers = new ArrayList<>();
 
     @BeforeAll
-    static void setUp() {
-        boolean available;
+    static void setUp() throws InterruptedException {
         try {
             DefaultDockerClientConfig config = DefaultDockerClientConfig.createDefaultConfigBuilder().build();
             DockerHttpClient httpClient = new ApacheDockerHttpClient.Builder()
@@ -52,24 +51,21 @@ class DockerOverseerIntegrationTest {
                     .build();
             client = DockerClientImpl.getInstance(config, httpClient);
             client.pingCmd().exec();
-            available = true;
-        } catch (Throwable t) {
-            available = false;
+        } catch (RuntimeException e) {
+            if (Boolean.getBoolean("requireDockerTests")) {
+                throw e;
+            }
+            Assumptions.abort("Docker daemon is unavailable: " + e.getMessage());
         }
-        Assumptions.assumeTrue(available, "Docker daemon is not available, skipping DockerOverseer integration test");
         ensureImage();
     }
 
-    private static void ensureImage() {
+    private static void ensureImage() throws InterruptedException {
         try {
             client.inspectImageCmd(IMAGE).exec();
         } catch (NotFoundException notPresent) {
-            try {
-                client.pullImageCmd(IMAGE).exec(new PullImageResultCallback()).awaitCompletion(3, TimeUnit.MINUTES);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                Assumptions.assumeTrue(false, "Interrupted while pulling " + IMAGE);
-            }
+            assertTrue(client.pullImageCmd(IMAGE).exec(new PullImageResultCallback()).awaitCompletion(3, TimeUnit.MINUTES),
+                    "Timed out pulling " + IMAGE);
         }
     }
 
