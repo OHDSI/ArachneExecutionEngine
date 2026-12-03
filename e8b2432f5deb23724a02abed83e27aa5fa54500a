@@ -1,0 +1,21 @@
+commons/pom.xml
+  s_26052393fdb221::t_e7cad85ff91842 16,64
+engine/pom.xml
+  s_26052393fdb221::t_e7cad85ff91842 29,31,111,170
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e8b2432f5deb23724a02abed83e27aa5fa54500a",
+  "prompts": {},
+  "sessions": {
+    "s_26052393fdb221": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a237a8-800e-7c02-a725-00a192451f58",
+        "model": "unknown"
+      },
+      "human_author": "konstjar <user@example.com>"
+    }
+  }
+}
