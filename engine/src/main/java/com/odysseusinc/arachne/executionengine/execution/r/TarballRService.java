@@ -41,18 +41,21 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.stereotype.Service;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintWriter;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -65,6 +68,12 @@ import static org.apache.commons.io.IOUtils.closeQuietly;
 public class TarballRService extends RService {
 
     private static final String RUNTIME_ANALYSIS_ID = "ANALYSIS_ID";
+
+    private static final String LAUNCHER_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
+    private static final Set<String> WORKER_VARIABLES = Set.of("ANALYSIS_ID", "DATA_SOURCE_NAME",
+            "DBMS_USERNAME", "DBMS_PASSWORD", "DBMS_TYPE", "CONNECTION_STRING", "DBMS_SCHEMA",
+            "TARGET_SCHEMA", "RESULT_SCHEMA", "COHORT_TARGET_TABLE", "JDBC_DRIVER_PATH", "IMPALA_DRIVER_PATH",
+            "BQ_KEYFILE");
 
     @Autowired
     private DescriptorService descriptorService;
@@ -92,11 +101,13 @@ public class TarballRService extends RService {
             prepareEnvironmentInfoFile(file, descriptorBundle.getDescriptor());
             prepareRprofile(file);
             envp.put(RUNTIME_ANALYSIS_ID, id.toString());
+            byte[] workerEnvironment = encodeWorkerEnvironment(envp);
             String[] command = buildRuntimeCommand(runFile, file, executableFileName, descriptorBundle.getPath());
-            ProcessBuilder pb = new ProcessBuilder(command).directory(file).redirectErrorStream(true);
-            pb.environment().putAll(envp);
-            log.info("Execution [{}] start R process: {}", id, command);
-            Process process = pb.start();
+            String bootstrap = resourceLoader.getResource("classpath:/tarball-worker.sh")
+                    .getContentAsString(StandardCharsets.UTF_8);
+            ProcessBuilder pb = new ProcessBuilder(ArrayUtils.add(command, bootstrap)).directory(file).redirectErrorStream(true);
+            log.info("Execution [{}] starting tarball launcher [{}]", id, runFile);
+            Process process = startLauncher(pb, workerEnvironment);
             String descriptorId = descriptorBundle.getDescriptor().getId();
             return new TarballROverseer(
                     id, process, runtimeTimeOutSec, callback, updateInterval, started, descriptorId, killTimeoutSec
@@ -113,6 +124,38 @@ public class TarballRService extends RService {
         }
     }
 
+
+    static byte[] encodeWorkerEnvironment(Map<String, String> environment) {
+        var bytes = new ByteArrayOutputStream();
+        for (String name : WORKER_VARIABLES) {
+            String value = environment.get(name);
+            if (value != null) {
+                if (value.indexOf('\0') >= 0) {
+                    throw new IllegalArgumentException("NUL in tarball environment variable " + name);
+                }
+                bytes.writeBytes((name + "=" + value).getBytes(StandardCharsets.UTF_8));
+                bytes.write(0);
+            }
+        }
+        bytes.write(0); // End marker distinguishes a complete payload from an interrupted write.
+        return bytes.toByteArray();
+    }
+
+    static Process startLauncher(ProcessBuilder launcher, byte[] workerEnvironment) throws IOException {
+        launcher.environment().clear();
+        launcher.environment().put("PATH", LAUNCHER_PATH);
+        launcher.environment().put("LANG", "C");
+        Process process = launcher.start();
+        // Extraction can take minutes. Keep the job cancellable while the worker waits to read stdin.
+        Thread.startVirtualThread(() -> {
+            try (var input = process.getOutputStream()) {
+                input.write(workerEnvironment);
+            } catch (IOException e) {
+                log.debug("Tarball launcher closed its environment pipe");
+            }
+        });
+        return process;
+    }
 
     private void prepareEnvironmentInfoFile(File workDir, Descriptor descriptor) {
         final String lineDelimiter = StringUtils.repeat("-", 32);

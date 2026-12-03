@@ -44,13 +44,17 @@ class SchrootLauncherTest {
                 "echo \"$ANALYSIS_ID:$DBMS_SCHEMA\" > ran-script\nexit " + scriptStatus + "\n");
         Path launcher = Path.of(getClass().getResource("/jail-schroot.sh").toURI());
         ProcessBuilder command = new ProcessBuilder("bash", launcher.toString(), workingDir.toString(),
-                "study with spaces/run analysis.R").directory(workingDir.toFile());
+                "study with spaces/run analysis.R", "unused.tar.gz",
+                Files.readString(Path.of(getClass().getResource("/tarball-worker.sh").toURI()))).directory(workingDir.toFile());
         command.environment().put("PATH", bin + ":" + System.getenv("PATH"));
-        command.environment().put("ANALYSIS_ID", "441");
-        command.environment().put("DBMS_SCHEMA", "schema with spaces");
         command.environment().put("CLEANUP_STATUS", String.valueOf(cleanupStatus));
         Path output = workingDir.resolve("launcher.log");
         Process process = command.redirectErrorStream(true).redirectOutput(output.toFile()).start();
+
+        try (var stdin = process.getOutputStream()) {
+            stdin.write(TarballRService.encodeWorkerEnvironment(java.util.Map.of(
+                    "ANALYSIS_ID", "441", "DBMS_SCHEMA", "schema with spaces")));
+        }
 
         assertEquals(expected, process.waitFor(), Files.readString(output));
         assertEquals("test-session", Files.readString(workingDir.resolve("cleanup-session")).trim());
