@@ -42,10 +42,12 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -101,6 +103,21 @@ public class AnalysisController {
         this.threadPoolExecutor = threadPoolExecutor;
     }
 
+    private static void validateAuthentication(AnalysisSyncRequestDTO request) {
+        if (request.getDataSource() != null && Boolean.TRUE.equals(request.getDataSource().getUseKerberos())) {
+            throw new UnsupportedKerberosException();
+        }
+    }
+
+    private static class UnsupportedKerberosException extends RuntimeException {
+    }
+
+    @ExceptionHandler(UnsupportedKerberosException.class)
+    public ProblemDetail unsupportedKerberos() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
+                "The execution engine no longer supports Kerberos authentication.");
+    }
+
     @ApiOperation(value = "Status for analysis")
     @GetMapping(value = "/status", produces = MediaType.APPLICATION_JSON_VALUE)
     public EngineStatus status(@RequestParam(value = "id", required = false) List<Long> ids) {
@@ -123,6 +140,7 @@ public class AnalysisController {
             @RequestHeader(value = "arachne-result-chunk-size-mb", defaultValue = "10485760") Long chunkSize
     ) throws IOException {
 
+        validateAuthentication(analysisRequest);
         Long id = analysisRequest.getId();
         try {
             log.info("Request [{}] for [{}] received", id, analysisRequest.getResultCallback());
@@ -152,6 +170,7 @@ public class AnalysisController {
             @RequestPart("file") List<MultipartFile> files
     ) throws IOException {
 
+        validateAuthentication(analysisRequest);
         Long id = analysisRequest.getId();
         log.info("Started processing request for synchronous analysis ID = {}", id);
         final File analysisDir = AnalisysUtils.extractFiles(files, analysisParentDir, false);

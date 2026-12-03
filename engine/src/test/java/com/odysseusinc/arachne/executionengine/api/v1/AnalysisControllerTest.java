@@ -32,6 +32,8 @@ import com.odysseusinc.arachne.executionengine.ExecutionEngineStarter;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -41,6 +43,7 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.util.LinkedMultiValueMap;
@@ -142,6 +145,20 @@ public class AnalysisControllerTest {
                 HttpMethod.POST, requestEntity,
                 String.class));
         assertEquals(HttpClientErrorException.BadRequest.class, throwable.getClass());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/analyze", "/analyze/sync"})
+    void rejectsUnsupportedKerberos(String endpoint) {
+        AnalysisRequestDTO analysis = getAnalysis();
+        analysis.getDataSource().setUseKerberos(true);
+        var request = getRequestEntity(analysis, getRFiles());
+        String url = BASE_URL + ":" + serverPort + AnalysisController.REST_API_MAIN + endpoint;
+
+        var rejection = assertThrows(HttpClientErrorException.BadRequest.class,
+                () -> restTemplate.postForEntity(url, request, String.class));
+        assertEquals("The execution engine no longer supports Kerberos authentication.",
+                rejection.getResponseBodyAs(ProblemDetail.class).getDetail());
     }
 
     private AnalysisRequestDTO getAnalysis() {

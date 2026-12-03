@@ -44,7 +44,7 @@ update-alternatives --config java
 # Doesn't work for Bionic
 #sudo add-apt-repository -y ppa:deadsnakes/ppa
 apt update && apt install -yf libpq-dev libgit2-dev libssh2-1-dev build-essential gcc make libcurl4-openssl-dev libssl-dev curl \
-  libssh-dev libxml2-dev libdigest-hmac-perl libcairo2-dev wget unzip apt-transport-https python-dev krb5-user virtualenv libgeos-dev \
+  libssh-dev libxml2-dev libdigest-hmac-perl libcairo2-dev wget unzip apt-transport-https python-dev virtualenv libgeos-dev \
   libprotobuf-dev protobuf-compiler libharfbuzz-dev libfribidi-dev libfreetype6-dev libpng-dev libtiff5-dev libjpeg-dev libsodium-dev libjq-dev \
   libopenblas-dev automake software-properties-common dirmngr cmake gfortran libbz2-dev libopenblas-dev libsecret-1-dev pciutils
 
