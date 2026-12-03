@@ -49,7 +49,7 @@ public class SQLUtils {
         String user = dataSource.getUsername();
         String password = dataSource.getPassword();
         String url = dataSource.getConnectionString();
-        log.debug("Using JDBC: " + dataSource.getConnectionStringForLogging());
+        log.debug("Opening JDBC connection for {}", dataSource.getType());
 
         Properties info = new Properties();
         if (user != null) {
@@ -66,8 +66,17 @@ public class SQLUtils {
             url = "jdbc:databricks:" + url.substring("jdbc:spark:".length());
         }
 
-        Connection conn = DriverManager.getConnection(url, info);
-
-        return conn;
+        try {
+            return DriverManager.getConnection(url, info);
+        } catch (SQLException e) {
+            // Callers include connection errors in logs and results. Driver messages may contain credentials.
+            String state = e.getSQLState();
+            String safeState = state != null && state.matches("[A-Z0-9]{5}") ? state : null;
+            String message = "Could not connect to " + dataSource.getType() + " (vendor code " + e.getErrorCode()
+                    + (safeState == null ? "" : ", SQLState " + safeState) + ")";
+            throw new SQLException(message, safeState, e.getErrorCode());
+        } catch (RuntimeException e) {
+            throw new SQLException("Could not connect to " + dataSource.getType() + " (" + e.getClass().getSimpleName() + ")");
+        }
     }
 }

@@ -67,12 +67,12 @@ public abstract class RService {
         Long id = analysis.getId();
         DataSourceUnsecuredDTO dataSource = analysis.getDataSource();
 
-        log.info("Execution [{}] checking connection to [{}]", id, dataSource.getConnectionString());
+        log.info("Execution [{}] checking connection to [{}]", id, dataSource.getType());
         try (Connection conn = SQLUtils.getConnectionWithAutoCommit(dataSource)) {
             String name = conn.getMetaData().getDatabaseProductName();
             log.info("Execution [{}] connection verified, engine: [{}]", id, name);
         } catch (SQLException | UncheckedExecutionException e) {
-            log.info("Execution [{}] connection verification failed [{}]", id, e.getMessage());
+            log.info("Execution [{}] connection verification failed [{}]", id, e.getClass().getSimpleName());
         }
 
         Map<String, String> env = buildRuntimeEnvVariables(analysis.getDataSource(), auth, analysis.getParameters());

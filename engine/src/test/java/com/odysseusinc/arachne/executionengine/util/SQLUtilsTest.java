@@ -10,6 +10,8 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.Properties;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mockStatic;
 
 class SQLUtilsTest {
@@ -23,6 +25,23 @@ class SQLUtilsTest {
         try (var drivers = mockStatic(DriverManager.class)) {
             SQLUtils.getConnectionWithAutoCommit(source);
             drivers.verify(() -> DriverManager.getConnection("jdbc:databricks:" + address, new Properties()));
+        }
+    }
+
+    @Test
+    void connectionFailureExposesOnlyStructuredDiagnostics() {
+        var source = new DataSourceUnsecuredDTO();
+        source.setType(DBMSType.POSTGRESQL);
+        source.setConnectionString("jdbc:postgresql://localhost/test?token=fixture-secret");
+        SQLException driverFailure = new SQLException(source.getConnectionString(), "08001", 42);
+        try (var drivers = mockStatic(DriverManager.class)) {
+            drivers.when(() -> DriverManager.getConnection(source.getConnectionString(), new Properties()))
+                    .thenThrow(driverFailure);
+
+            SQLException error = assertThrows(SQLException.class, () -> SQLUtils.getConnectionWithAutoCommit(source));
+            assertThat(error.getMessage()).contains("POSTGRESQL", "08001").doesNotContain("jdbc:", "fixture-secret");
+            assertThat(error.getCause()).isNull();
+            assertThat(error.getErrorCode()).isEqualTo(42);
         }
     }
 

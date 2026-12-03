@@ -32,7 +32,7 @@ class CdmMetadataFilesTest {
     void configure() throws IOException {
         job = Files.createDirectory(parent.resolve("job"));
         ds.setType(DBMSType.POSTGRESQL);
-        ds.setConnectionString("jdbc:postgresql://localhost/test");
+        ds.setConnectionString("jdbc:postgresql://localhost/test?password=fixture-secret&customToken=fixture-token");
         var metadata = mock(SqlMetadataServiceFactory.class);
         when(metadata.getMetadataService(ds)).thenReturn(mock(SqlMetadataService.class));
         var versions = mock(VersionDetectionServiceFactory.class);
@@ -54,6 +54,8 @@ class CdmMetadataFilesTest {
         assertThat(Files.isSymbolicLink(version)).isFalse();
         assertThat(Files.isSameFile(notes, original)).isFalse();
         assertThat(notes).hasContent("test notes");
+        assertThat(Files.readAllLines(version).getFirst()).isEqualTo("#CDM database POSTGRESQL");
+        assertThat(version).content().doesNotContain("jdbc:", "fixture-secret", "fixture-token");
         var properties = new Properties();
         try (var reader = Files.newBufferedReader(version)) {
             properties.load(reader);

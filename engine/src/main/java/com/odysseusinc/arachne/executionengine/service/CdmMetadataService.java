@@ -31,7 +31,6 @@ import com.odysseusinc.arachne.executionengine.service.sql.SqlMetadataServiceFac
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.text.StrSubstitutor;
 import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -50,9 +49,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Collections;
 import java.util.Enumeration;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Properties;
 import java.util.TreeSet;
 import java.util.concurrent.Callable;
@@ -76,7 +73,6 @@ import static org.apache.commons.lang3.StringUtils.isNotBlank;
 @Slf4j
 @Service
 public class CdmMetadataService {
-    private static final String COMMENT = "CDM database ${database}";
     private static final String PROPERTIES_FILE_NAME = "cdm_version.txt";
     private static final String DETECTION_REMARKS_NAME = "cdm_detection_notes.txt";
     private static final String REGEX_V5 = "^V(5+|6+)_.*";
@@ -202,15 +198,8 @@ public class CdmMetadataService {
                 write("\r\n"); //To make file readable in Windows Notepad
             }
         }) {
-            properties.store(bufferedWriter, composeComment(dataSource));
+            properties.store(bufferedWriter, "CDM database " + dataSource.getType().name());
         }
-    }
-
-    private String composeComment(DataSourceUnsecuredDTO dataSource) {
-
-        Map<String, String> values = new HashMap<>();
-        values.put("database", dataSource.getConnectionString());
-        return new StrSubstitutor(values).replace(COMMENT);
     }
 
     private Pair<String, String> detectCdmVersion(DataSourceUnsecuredDTO dataSource) throws SQLException {
