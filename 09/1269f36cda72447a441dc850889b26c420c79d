@@ -1,0 +1,41 @@
+engine/src/main/resources/jail.sh
+  s_26052393fdb221::t_514a9131ea8789 7,9-10,12-13,15,17
+engine/src/main/resources/jail-schroot.sh
+  s_26052393fdb221::t_514a9131ea8789 7-8,11
+engine/src/main/resources/tarball-worker.sh
+  s_26052393fdb221::t_514a9131ea8789 1-16
+engine/src/test/java/com/odysseusinc/arachne/executionengine/execution/r/SchrootLauncherTest.java
+  s_26052393fdb221::t_514a9131ea8789 47-48,54-57
+  s_26052393fdb221::t_37e08b80143a66 58
+engine/src/main/java/com/odysseusinc/arachne/executionengine/execution/r/TarballRService.java
+  s_26052393fdb221::t_514a9131ea8789 44,51,58,72-77,104,106-110,128-158
+  s_26052393fdb221::t_6f4ac613f9d849 159
+README.md
+  s_0d279d7b6d32e1::t_7fd08362d13a30 34-39
+engine/src/test/java/com/odysseusinc/arachne/executionengine/execution/r/TarballLauncherEnvironmentTest.java
+  s_0d279d7b6d32e1::t_ae13dd207efcc7 1-48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "091269f36cda72447a441dc850889b26c420c79d",
+  "prompts": {},
+  "sessions": {
+    "s_0d279d7b6d32e1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23c8f-a762-7853-82d5-540cad722ec1",
+        "model": "unknown"
+      },
+      "human_author": "konstjar <user@example.com>"
+    },
+    "s_26052393fdb221": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a237a8-800e-7c02-a725-00a192451f58",
+        "model": "unknown"
+      },
+      "human_author": "konstjar <user@example.com>"
+    }
+  }
+}
