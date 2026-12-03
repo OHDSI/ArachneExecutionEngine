@@ -32,18 +32,31 @@ class ZipUtilsTest {
             }
         }
 
-        Path archive = temp.resolve("results.zip");
-        ZipUtils.compressAndSplit(results.toFile(), archive.toFile(), null,
-                " exclude.txt , sub/omit.csv , **/*.tmp ");
-        try (java.util.zip.ZipFile outer = new java.util.zip.ZipFile(archive.toFile())) {
-            assertThat(outer.stream().map(ZipEntry::getName))
-                    .containsExactlyInAnyOrder("sub/exclude.txt", "keep.csv", "inner.zip");
-            try (ZipInputStream embedded = new ZipInputStream(outer.getInputStream(outer.getEntry("inner.zip")))) {
-                List<String> names = new ArrayList<>();
-                for (ZipEntry entry; (entry = embedded.getNextEntry()) != null; ) {
-                    names.add(entry.getName());
+        Files.createSymbolicLink(results.resolve("shortcut"), inner);
+        Files.createSymbolicLink(results.resolve("linked-dir"), temp);
+        Files.createLink(results.resolve("another-name"), results.resolve("sub/log.tmp"));
+        Files.createFile(results.resolve("library.jar"));
+        Files.createDirectories(results.resolve("renv"));
+        Files.createFile(results.resolve("renv/package"));
+        Files.createFile(results.resolve(".private"));
+
+        try (ResultFiles snapshot = ResultFiles.collect(results, " exclude.txt , sub/omit.csv , **/*.tmp ")) {
+            assertThat(snapshot.files()).extracting(java.io.File::getName)
+                    .containsExactlyInAnyOrder("exclude.txt", "keep.csv", "inner.zip");
+            try (var original = new java.util.zip.ZipFile(inner.toFile())) {
+                assertThat(original.size()).isEqualTo(entries.size());
+            }
+            var archive = snapshot.compress("results.zip", null).getFirst();
+            try (java.util.zip.ZipFile outer = new java.util.zip.ZipFile(archive)) {
+                assertThat(outer.stream().map(ZipEntry::getName))
+                        .containsExactlyInAnyOrder("sub/exclude.txt", "keep.csv", "inner.zip");
+                try (ZipInputStream embedded = new ZipInputStream(outer.getInputStream(outer.getEntry("inner.zip")))) {
+                    List<String> names = new ArrayList<>();
+                    for (ZipEntry entry; (entry = embedded.getNextEntry()) != null; ) {
+                        names.add(entry.getName());
+                    }
+                    assertThat(names).containsExactlyInAnyOrder("sub/exclude.txt", "keep.csv");
                 }
-                assertThat(names).containsExactlyInAnyOrder("sub/exclude.txt", "keep.csv");
             }
         }
     }

@@ -32,7 +32,6 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.FileAlreadyExistsException;
-import java.nio.file.FileSystems;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -48,7 +47,6 @@ import java.util.function.Function;
 @Slf4j
 public class AnalisysUtils {
     private static final String VISITOR_ACCESS_ERROR = "Access error when access to file '{}'. Skipped";
-    public static final PathMatcher EXCLUDE_JARS_MATCHER = FileSystems.getDefault().getPathMatcher("glob:**.jar");
 
     public static List<File> getDirectoryItems(File parentDir, Function<Path, Optional<File>> func) {
 
@@ -87,11 +85,6 @@ public class AnalisysUtils {
     public static List<File> getDirectoryItemsFiltered(File parentDir, PathMatcher matcher) {
 
         return getDirectoryItems(parentDir, p -> matcher.matches(p) ? Optional.of(p.toFile()) : Optional.empty());
-    }
-
-    public static List<File> getDirectoryItemsExclude(File parentDir, PathMatcher exclude) {
-
-        return getDirectoryItems(parentDir, p -> exclude.matches(p) ? Optional.empty() : Optional.of(p.toFile()));
     }
 
     public static File extractFiles(List<MultipartFile> files, String parentDir, boolean compressed) throws IOException {

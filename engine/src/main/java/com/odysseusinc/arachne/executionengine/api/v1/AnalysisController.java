@@ -30,6 +30,7 @@ import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.EngineStatus;
 import com.odysseusinc.arachne.executionengine.execution.AnalysisService;
 import com.odysseusinc.arachne.executionengine.execution.CallbackService;
 import com.odysseusinc.arachne.executionengine.util.AnalisysUtils;
+import com.odysseusinc.arachne.executionengine.util.ResultFiles;
 import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiOperation;
 import lombok.extern.slf4j.Slf4j;
@@ -64,8 +65,6 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.UncheckedIOException;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BiConsumer;
@@ -181,8 +180,9 @@ public class AnalysisController {
 
         long startTime = System.currentTimeMillis();
 
+        AnalysisRequestStatusDTO status;
         try {
-            AnalysisRequestStatusDTO stat = analysisService.analyze(analysisRequest, analysisDir, false, callback, 100).map(overseer -> {
+            status = analysisService.analyze(analysisRequest, analysisDir, false, callback, 100).map(overseer -> {
                 overseer.getResult().join();
                 long elapsedTime = System.currentTimeMillis() - startTime;
                 log.info("Execution of synchronous analysis ID = {} took: {} sec", id, elapsedTime / 1000);
@@ -190,31 +190,28 @@ public class AnalysisController {
             }).orElseGet(() ->
                     new AnalysisRequestStatusDTO(id, NOT_RECOGNIZED, null)
             );
-            return results(analysisDir, stdoutBuilder, stat);
+
         } catch (Throwable e) {
             log.info("Execution [{}] init failed: ", id, e);
-            AnalysisRequestStatusDTO status = new AnalysisRequestStatusDTO(id, NOT_RECOGNIZED, ExceptionUtils.getStackTrace(e));
-            return results(analysisDir, stdoutBuilder, status);
+            status = new AnalysisRequestStatusDTO(id, NOT_RECOGNIZED, ExceptionUtils.getStackTrace(e));
         }
+        return results(analysisDir, analysisRequest.getResultExclusions(), stdoutBuilder, status);
 
     }
 
     private ResponseEntity<MultiValueMap<String, Object>> results(
-            File analysisDir, StringBuilder stdoutBuilder, AnalysisRequestStatusDTO status
+            File analysisDir, String exclusions, StringBuilder stdoutBuilder, AnalysisRequestStatusDTO status
     ) throws IOException {
         final MultiValueMap<String, Object> results = new LinkedMultiValueMap<>();
 
         // Encode and attach result files
-        File[] directoryListing = analysisDir.listFiles();
-        if (directoryListing != null) {
-            Arrays.stream(directoryListing).filter(File::isFile).forEach(f -> {
-                try {
-                    MultipartFile mf = new MockMultipartFile(f.getName(), f.getName(), null, new FileInputStream(f));
-                    results.add("file", encodeMultipartFile(mf));
-                } catch (IOException ex) {
-                    throw new UncheckedIOException(ex);
+        try (ResultFiles snapshot = ResultFiles.collect(analysisDir.toPath(), exclusions)) {
+            for (File file : snapshot.files()) {
+                try (InputStream input = new FileInputStream(file)) {
+                    MultipartFile part = new MockMultipartFile(file.getName(), file.getName(), null, input);
+                    results.add("file", encodeMultipartFile(part));
                 }
-            });
+            }
         }
 
         // Encode and attach stdout

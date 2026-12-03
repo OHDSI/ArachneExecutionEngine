@@ -50,6 +50,12 @@ The configuration below enables both tarball and docker execution:
     -e DOCKER_REGISTRY_USERNAME=...                                  // (Optional) username to connect to Docker registry
     -e DOCKER_REGISTRY_PASSWORD=...                                  // (Optional) password to connect to Docker registry
 
+### Result files
+
+Synchronous responses and both callback formats use the same job-relative files. Comma-separated `resultExclusions` accept literal paths and Ant-style globs. Filtering also applies to the entries of ZIP result files. Hidden paths, JARs, `renv` directories, and filesystem links are omitted. Multipart files keep their basename and ZIP delivery preserves relative paths.
+
+The engine stages a private copy of the selected files for delivery. Allow space for this copy in the JVM temporary directory. The analysis filesystem must provide Java secure directory streams (available with the default Linux and macOS providers). Result collection reports an error on providers without this capability, including native Windows.
+
 ### Verifying the configuration
 
 On startup, the list of descriptors and docker images is printed in logs for the ease of verification: 
