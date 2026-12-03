@@ -25,7 +25,6 @@ package com.odysseusinc.arachne.executionengine.util;
 import static org.apache.commons.lang3.StringUtils.split;
 
 import java.io.File;
-import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
@@ -40,6 +39,7 @@ import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.lingala.zip4j.ZipFile;
 import net.lingala.zip4j.exception.ZipException;
+import net.lingala.zip4j.model.UnzipParameters;
 import net.lingala.zip4j.model.FileHeader;
 import net.lingala.zip4j.model.ZipParameters;
 import net.lingala.zip4j.model.enums.CompressionLevel;
@@ -55,17 +55,11 @@ public class ZipUtils {
     private static final PathMatcher RENV_FILES_MATCHER = FileSystems.getDefault()
             .getPathMatcher("glob:{,**/}renv{,/**}");
 
-    public static void unzipFiles(File zipArchive, File destination) throws FileNotFoundException {
-
-        if (destination == null || !destination.exists()) {
-            throw new FileNotFoundException("Destination directory must be exist");
-        }
-        String destPath = destination.getAbsolutePath();
-        try {
-            ZipFile zipFile = new ZipFile(zipArchive);
-            zipFile.extractAll(destPath);
-        } catch (ZipException ex) {
-            log.error(ex.getMessage(), ex);
+    public static void unzipFiles(File zipArchive, File destination) throws IOException {
+        UnzipParameters options = new UnzipParameters();
+        options.setExtractSymbolicLinks(false);
+        try (ZipFile zipFile = new ZipFile(zipArchive)) {
+            zipFile.extractAll(destination.getAbsolutePath(), options);
         }
     }
 
