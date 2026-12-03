@@ -109,7 +109,7 @@ public class ZipUtils {
 
         ArrayList<File> files = Files.walk(folderPath)
                 .filter(path -> !RENV_FILES_MATCHER.matches(folderPath.relativize(path))
-                        && noneMatch(patterns, folderPath.relativize(path).toString()))
+                        && !isExcluded(patterns, folderPath.relativize(path).toString().replace(File.separatorChar, '/')))
                 .filter(path -> !Files.isDirectory(path))
                 .map(Path::toFile).collect(Collectors.toCollection(ArrayList::new));
 
@@ -120,11 +120,10 @@ public class ZipUtils {
         return files;
     }
 
-    private static boolean noneMatch(List<String> patterns, String fileName) {
+    private static boolean isExcluded(List<String> patterns, String fileName) {
 
         return patterns.stream()
-                .filter(matcher::isPattern)
-                .noneMatch(e -> matcher.match(e.trim(), fileName));
+                .anyMatch(pattern -> matcher.match(pattern.trim().replace(File.separatorChar, '/'), fileName));
     }
 
     public static void filterFilesInZip(List<String> patterns, File file) {
@@ -134,9 +133,7 @@ public class ZipUtils {
             List<String> headersToDelete = new ArrayList<>();
             headersList.forEach(header -> {
                 String fileName = header.getFileName();
-                if (patterns.stream()
-                        .filter(matcher::isPattern)
-                        .anyMatch(e -> matcher.match(e.trim(), fileName))) {
+                if (isExcluded(patterns, fileName)) {
                     headersToDelete.add(fileName);
                 }
             });
