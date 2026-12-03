@@ -218,7 +218,8 @@ public class AnalysisService {
                     try (AutoCloseWrapper<List<FileSystemResource>> results = callbackService.packResults(analysis, analysisDir, compressedResult, chunkSize)) {
                         callbackService.sendResults(result, results.getValue(), url, password);
                     } catch (IOException | RuntimeException exception) {
-                        result.setError(outcome.addError("Error processing result files: " + exception.getMessage()).getError());
+                        result.setError("Error processing result files: " + exception.getMessage());
+                        result.setStatus(AnalysisResultStatusDTO.FAILED);
                         callbackService.sendResults(result, null, url, password);
                     }
                 });
