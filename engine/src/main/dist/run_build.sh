@@ -193,7 +193,6 @@ echo "INSTANTIATED_MODULES_FOLDER=/strategus_modules" >> /root/.Renviron
 #Impala drivers
 mkdir $BUILD_PATH/impala/
 cp $IMPALA_PATH/*.jar $BUILD_PATH/impala/
-cp ../docker/krb5.conf $BUILD_PATH/etc/
 
 # BigQuery drivers
 mkdir $BUILD_PATH/bigquery/
