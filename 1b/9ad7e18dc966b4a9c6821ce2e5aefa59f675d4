@@ -1,0 +1,41 @@
+engine/src/main/java/com/odysseusinc/arachne/executionengine/config/properties/CallbackDestinations.java
+  s_26052393fdb221::t_dcffb040462917 1-39
+engine/src/main/java/com/odysseusinc/arachne/executionengine/execution/CallbackService.java
+  s_26052393fdb221::t_dcffb040462917 29,52,69-106,114,116,118,150,159,170,182
+engine/src/test/resources/application-test.properties
+  s_26052393fdb221::t_dcffb040462917 11-12
+README.md
+  s_26052393fdb221::t_dcffb040462917 57-67
+engine/src/main/java/com/odysseusinc/arachne/executionengine/api/v1/AnalysisController.java
+  s_26052393fdb221::t_dcffb040462917 120-124,149,151
+engine/src/main/java/com/odysseusinc/arachne/executionengine/config/IntegrationConfig.java
+  s_26052393fdb221::t_dcffb040462917 25,36,55,76,87,97
+engine/src/test/java/com/odysseusinc/arachne/executionengine/api/v1/AnalysisControllerTest.java
+  s_0d279d7b6d32e1::t_3292a78b2c1af2 164-179
+engine/src/test/java/com/odysseusinc/arachne/executionengine/config/CallbackDestinationsTest.java
+  s_0d279d7b6d32e1::t_221f89ccd1df60 1-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1b9ad7e18dc966b4a9c6821ce2e5aefa59f675d4",
+  "prompts": {},
+  "sessions": {
+    "s_0d279d7b6d32e1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23c8f-a762-7853-82d5-540cad722ec1",
+        "model": "unknown"
+      },
+      "human_author": "konstjar <user@example.com>"
+    },
+    "s_26052393fdb221": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a237a8-800e-7c02-a725-00a192451f58",
+        "model": "unknown"
+      },
+      "human_author": "konstjar <user@example.com>"
+    }
+  }
+}
