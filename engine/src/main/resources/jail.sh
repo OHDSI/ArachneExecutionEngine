@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+set -e
 
 #JAIL=/tmp/jail-dir
 JAIL=$1
@@ -47,7 +48,7 @@ sudo tail --lines=+2 /etc/R-with-krb.sh  | sudo tee -a $CHROOT_DEF  > /dev/null
 
 sudo chmod +x $CHROOT_DEF
 
-sudo unshare --fork --pid -- chroot $JAIL /bin/bash -c " \
+exec sudo unshare --fork --pid --kill-child -- chroot $JAIL /bin/bash -c " \
     mount -t proc proc /proc && \
     ./etc/R-with-krb.sh \"$KINIT_PARAMS\" \"$ANALYSIS_FILE\" \"$KRB_PASSWORD\" \
 "
