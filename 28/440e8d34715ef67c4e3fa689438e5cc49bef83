@@ -1,0 +1,40 @@
+engine/src/main/java/com/odysseusinc/arachne/executionengine/execution/r/TarballROverseer.java
+  s_1a7e0afbdbbf2d::t_376b844f8402a8 23,28,51,56,65-76,78-96,98-99,101-117,122-128,134-136,145-146,150-151,154-158
+  s_1a7e0afbdbbf2d::t_1dd9abf24d6f3c 12,16
+engine/src/main/java/com/odysseusinc/arachne/executionengine/execution/r/DockerOverseer.java
+  s_1a7e0afbdbbf2d::t_376b844f8402a8 8,40,42-43,68-69,80-83,87-100,102-109,111-115,120-125,127,130-133,136-170,172,207-208
+  s_1a7e0afbdbbf2d::t_3b11eb2b8fdb1b 110
+  s_1a7e0afbdbbf2d::t_748b09839b3380 126
+  s_1a7e0afbdbbf2d::t_460a3a2f45b320 204-206
+  s_1a7e0afbdbbf2d::t_5c12775e60f1c1 202-203,211-215
+engine/src/main/resources/jail.sh
+  s_1a7e0afbdbbf2d::t_c1f17119cc704a 2,51
+engine/src/test/java/com/odysseusinc/arachne/executionengine/execution/r/DockerOverseerTest.java
+  s_1a7e0afbdbbf2d::t_d0ef7ec7c79c65 1-75
+engine/src/test/java/com/odysseusinc/arachne/executionengine/execution/r/TarballROverseerTest.java
+  s_1d53b1a66ee111::t_e3fef76443f45a 1-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "28440e8d34715ef67c4e3fa689438e5cc49bef83",
+  "prompts": {},
+  "sessions": {
+    "s_1a7e0afbdbbf2d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a237a8-800e-7c02-a725-00a192451f58",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "konstjar <user@example.com>"
+    },
+    "s_1d53b1a66ee111": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23bf8-244a-7d62-aecb-44a590e88c97",
+        "model": "unknown"
+      },
+      "human_author": "konstjar <user@example.com>"
+    }
+  }
+}
