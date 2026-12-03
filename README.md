@@ -95,7 +95,7 @@ The packaged executable sets the Java 25 options used for Databricks Arrow and S
 
 ## CDM version detection
 
-When CDM metadata is requested, the engine writes the detected schema version to `cdm_version.txt`. It checks table and column names against the published OMOP CDM definitions. A complete 5.4 schema reports `V5_4`. A schema that also contains the 5.5 tables and columns reports `V5_5`. [OHDSI 5.4 DDL](https://github.com/OHDSI/CommonDataModel/tree/v5.4.3/inst/ddl/5.4) · [OHDSI 5.5 DDL](https://github.com/OHDSI/CommonDataModel/tree/v5.5.0/inst/ddl/5.5)
+When CDM metadata is requested, the engine writes the detected schema version to `cdm_version.txt`. It checks table and column names against the OHDSI SQL Server DDL, the source dialect for SqlRender translation. A complete 5.4 schema reports `V5_4`. A schema that also contains the 5.5 tables and columns reports `V5_5`. [5.4 SQL Server DDL](https://github.com/OHDSI/CommonDataModel/blob/v5.4.3/inst/ddl/5.4/sql_server/OMOPCDM_sql_server_5.4_ddl.sql) · [5.5 SQL Server DDL](https://github.com/OHDSI/CommonDataModel/blob/v5.5.0/inst/ddl/5.5/sql_server/OMOPCDM_sql_server_5.5_ddl.sql)
 
 ## Running tests
 
