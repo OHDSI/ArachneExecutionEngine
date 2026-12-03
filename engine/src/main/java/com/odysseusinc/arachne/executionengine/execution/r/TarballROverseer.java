@@ -48,12 +48,12 @@ public class TarballROverseer extends AbstractOverseer {
         executor.schedule(() -> {
             if (process.isAlive()) {
                 log.info("Terminating [{}] after {} seconds of inactivity", id, timeout);
-                terminate(false);
+                terminate(null);
             }
         }, timeout, TimeUnit.SECONDS);
         log.info("For [{}], initialized watchdog job with {} seconds timeout", id, timeout);
 
-        executor.scheduleAtFixedRate(() -> writeLogs(Stage.EXECUTE), updateInterval, updateInterval, TimeUnit.MILLISECONDS);
+        executor.scheduleAtFixedRate(this::poll, updateInterval, updateInterval, TimeUnit.MILLISECONDS);
     }
 
     @Override
@@ -68,12 +68,27 @@ public class TarballROverseer extends AbstractOverseer {
         }
         if (abortAttempt == null || abortAttempt.isDone()) {
             // Serialize kill, log reads and exit observation on the overseer's own executor.
-            abortAttempt = CompletableFuture.supplyAsync(() -> terminate(true), executor);
+            CompletableFuture<ExecutionOutcome> attempt = new CompletableFuture<>();
+            abortAttempt = attempt;
+            executor.execute(() -> {
+                try {
+                    terminate(attempt);
+                } catch (RuntimeException e) {
+                    attempt.completeExceptionally(e);
+                }
+            });
         }
         return abortAttempt;
     }
 
-    private ExecutionOutcome terminate(boolean requested) {
+    private void terminate(CompletableFuture<ExecutionOutcome> request) {
+        if (outcome.isDone()) {
+            if (request != null) {
+                request.complete(outcome.join());
+            }
+            return;
+        }
+        boolean killed = false;
         if (process.isAlive()) {
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(killTimeoutSec);
             try {
@@ -92,15 +107,16 @@ public class TarballROverseer extends AbstractOverseer {
                 String message = e instanceof TimeoutException ? "Timed out waiting for termination"
                         : "Unable to terminate process: " + e;
                 log.warn("Execution [{}] {}", id, message);
+                if (request != null) {
+                    request.complete(new ExecutionOutcome(Stage.ABORT, message, stdout.toString()));
+                }
                 callback.accept(Stage.ABORT, message);
-                return new ExecutionOutcome(Stage.ABORT, message, stdout.toString());
+                return;
             }
-            readLogs(Stage.ABORT);
-            complete(requested && process.exitValue() != 0 ? Stage.ABORTED : exitStage());
-        } else {
-            writeLogs(Stage.EXECUTE);
+            killed = true;
         }
-        return outcome.join();
+        readLogs(killed ? Stage.ABORT : Stage.EXECUTE);
+        complete(killed && request != null, request);
     }
 
     private static long remaining(long deadline) {
@@ -118,10 +134,10 @@ public class TarballROverseer extends AbstractOverseer {
         }
     }
 
-    private void writeLogs(String stage) {
-        readLogs(stage);
+    private void poll() {
+        readLogs(Stage.EXECUTE);
         if (!process.isAlive()) {
-            complete(exitStage());
+            complete(false, null);
         }
     }
 
@@ -147,13 +163,16 @@ public class TarballROverseer extends AbstractOverseer {
         }
     }
 
-    private String exitStage() {
-        return process.exitValue() == 0 ? Stage.COMPLETED : Stage.EXECUTE;
-    }
-
-    private void complete(String stage) {
-        String error = Stage.EXECUTE.equals(stage) ? "Exit code " + process.exitValue() : null;
-        outcome.complete(new ExecutionOutcome(stage, error, stdout.toString()));
+    private void complete(boolean aborted, CompletableFuture<ExecutionOutcome> request) {
+        int exitCode = process.exitValue();
+        ExecutionOutcome terminal = exitCode == 0 ? new ExecutionOutcome(Stage.COMPLETED, null, stdout.toString())
+                : aborted ? new ExecutionOutcome(Stage.ABORTED, null, stdout.toString())
+                : new ExecutionOutcome(Stage.EXECUTE, "Exit code " + exitCode, stdout.toString());
+        if (request != null) {
+            // The process has exited. The abort endpoint can reply while result callbacks clean the jail.
+            request.complete(terminal);
+        }
+        outcome.complete(terminal);
         synchronized (this) {
             executor.shutdown();
         }

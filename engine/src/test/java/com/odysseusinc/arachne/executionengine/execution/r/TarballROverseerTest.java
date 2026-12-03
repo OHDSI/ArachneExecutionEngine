@@ -4,6 +4,7 @@ import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.ExecutionOutco
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.Stage;
 import java.io.InputStream;
 import java.time.Instant;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
@@ -28,6 +29,34 @@ class TarballROverseerTest {
         assertEquals(Stage.EXECUTE, result.getStage());
         assertEquals("Exit code 3", result.getError());
         verify(process, never()).destroyForcibly();
+    }
+
+    @Test
+    void confirmedAbortRepliesBeforeJailCleanupFinishes() throws Exception {
+        when(process.isAlive()).thenReturn(true);
+        when(process.destroyForcibly()).thenReturn(process);
+        when(process.waitFor(anyLong(), eq(TimeUnit.NANOSECONDS))).thenReturn(true);
+        when(process.exitValue()).thenReturn(137);
+        TarballROverseer overseer = start(60_000);
+        CountDownLatch cleanupStarted = new CountDownLatch(1);
+        CountDownLatch releaseCleanup = new CountDownLatch(1);
+        overseer.whenComplete((result, failure) -> {
+            cleanupStarted.countDown();
+            try {
+                assertTrue(releaseCleanup.await(5, TimeUnit.SECONDS));
+            } catch (InterruptedException e) {
+                throw new AssertionError(e);
+            }
+        });
+        try {
+            var response = overseer.abort();
+            assertTrue(cleanupStarted.await(2, TimeUnit.SECONDS));
+            assertEquals(Stage.ABORTED, response.get(1, TimeUnit.SECONDS).getStage());
+            assertFalse(overseer.getResult().isDone());
+        } finally {
+            releaseCleanup.countDown();
+        }
+        assertEquals(Stage.ABORTED, overseer.getResult().get(2, TimeUnit.SECONDS).getStage());
     }
 
     @Test
