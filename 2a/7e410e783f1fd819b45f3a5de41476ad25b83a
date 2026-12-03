@@ -1,0 +1,21 @@
+engine/src/main/docker/Dockerfile
+  s_1a7e0afbdbbf2d::t_f36b4a55196fe9 5-7,15
+engine/src/main/resources/jail.sh
+  s_1a7e0afbdbbf2d::t_158d2b88d255d8 5,8,10,12-14,17-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2a7e410e783f1fd819b45f3a5de41476ad25b83a",
+  "prompts": {},
+  "sessions": {
+    "s_1a7e0afbdbbf2d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a237a8-800e-7c02-a725-00a192451f58",
+        "model": "unknown"
+      },
+      "human_author": "konstjar <user@example.com>"
+    }
+  }
+}
