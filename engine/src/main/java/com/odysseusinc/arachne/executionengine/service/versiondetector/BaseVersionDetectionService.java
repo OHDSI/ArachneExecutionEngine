@@ -36,7 +36,7 @@ public abstract class BaseVersionDetectionService implements VersionDetectionSer
     protected static final String CDM_V6_SCHEMA = "/cdm/v6/cdm_V6_0.json";
 
     protected static Collection<String> V5_VERSIONS = Arrays.asList(
-            "V5_3_1", "V5_3", "V5_2", "V5_1", "V5_0_1", "V5_0"
+            "V5_5", "V5_4", "V5_3_1", "V5_3", "V5_2", "V5_1", "V5_0_1", "V5_0"
     );
     protected static Map<String, String> OTHER_VERSIONS = ImmutableMap.of(
             "V6_0", CDM_V6_SCHEMA,
