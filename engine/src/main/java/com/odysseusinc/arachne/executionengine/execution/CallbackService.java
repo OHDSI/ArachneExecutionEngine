@@ -26,6 +26,7 @@ import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisExecut
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisRequestDTO;
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisResultDTO;
 import com.odysseusinc.arachne.executionengine.aspect.FileDescriptorCount;
+import com.odysseusinc.arachne.executionengine.config.properties.CallbackDestinations;
 import com.odysseusinc.arachne.executionengine.util.ResultFiles;
 import com.odysseusinc.arachne.executionengine.util.AutoCloseWrapper;
 import lombok.extern.slf4j.Slf4j;
@@ -48,6 +49,7 @@ import org.springframework.web.client.RestTemplate;
 
 import java.io.File;
 import java.io.IOException;
+import java.net.URI;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
@@ -64,6 +66,44 @@ public class CallbackService {
     @Qualifier("successCallbackRetryTemplate")
     private RetryTemplate successfulRetryTemplate;
 
+    @Autowired
+    private CallbackDestinations destinations;
+
+    public void validateCallbacks(AnalysisRequestDTO request) {
+        callbackUri(request.getUpdateStatusCallback(), request.getId(), request.getCallbackPassword());
+        callbackUri(request.getResultCallback(), request.getId(), request.getCallbackPassword());
+    }
+
+    public static class InvalidCallbackDestination extends IllegalArgumentException {
+        public InvalidCallbackDestination() {
+            super("Both callback URLs must use an origin configured in callback.allowed-origins.");
+        }
+    }
+
+    private URI callbackUri(String template, Long id, String password) {
+        if (template == null || template.isBlank()) {
+            throw new InvalidCallbackDestination();
+        }
+        URI uri;
+        try {
+            uri = nodeRestTemplate.getUriTemplateHandler().expand(template, id, password);
+        } catch (IllegalArgumentException e) {
+            throw new InvalidCallbackDestination();
+        }
+        if (!destinations.permits(uri)) {
+            throw new InvalidCallbackDestination();
+        }
+        return uri;
+    }
+
+    private ResponseEntity<String> post(URI uri, HttpEntity<?> entity) {
+        var response = nodeRestTemplate.exchange(uri, HttpMethod.POST, entity, String.class);
+        if (!response.getStatusCode().is2xxSuccessful()) {
+            throw new RestClientException("Callback returned HTTP " + response.getStatusCode().value());
+        }
+        return response;
+    }
+
     @Async
     @FileDescriptorCount
     public void updateAnalysisStatus(AnalysisRequestDTO analysis, String stage, String logs) {
@@ -71,11 +111,11 @@ public class CallbackService {
         log.info("Execution [{}] sending status [{}], {} chars of log", id, stage, logs.length());
         AnalysisExecutionStatusDTO status = new AnalysisExecutionStatusDTO(id, stage, logs, new Date());
         HttpEntity<AnalysisExecutionStatusDTO> entity = new HttpEntity<>(status);
-        String url = analysis.getUpdateStatusCallback();
+        URI url = callbackUri(analysis.getUpdateStatusCallback(), id, analysis.getCallbackPassword());
         try {
-            nodeRestTemplate.exchange(url, HttpMethod.POST, entity, String.class, id, analysis.getCallbackPassword());
+            post(url, entity);
         } catch (RestClientException ex) {
-            log.error("Execution [{}] send status to [{}] failed: {}", id, url, ex.getMessage());
+            log.error("Execution [{}] status callback failed ({})", id, ex.getClass().getSimpleName());
         }
     }
 
@@ -107,6 +147,7 @@ public class CallbackService {
 
     public void sendResults(AnalysisResultDTO result, Collection<FileSystemResource> files, String url, String password) {
         Long id = result.getId();
+        URI destination = callbackUri(url, id, password);
         successfulRetryTemplate.execute(
                 ctx -> {
                     Throwable t = ctx.getLastThrowable();
@@ -115,7 +156,7 @@ public class CallbackService {
                     } else {
                         log.info("Execution [{}] retry send result after error: {}", id, t.getMessage());
                     }
-                    ResponseEntity<String> sent = executeSend(result, files, url, password);
+                    ResponseEntity<String> sent = executeSend(result, files, destination);
                     log.info("Execution [{}] result status sent, response HTTP {}", id, sent.getStatusCode());
                     return sent;
                 },
@@ -126,7 +167,7 @@ public class CallbackService {
         );
     }
 
-    private ResponseEntity<String> executeSend(AnalysisResultDTO analysisResult, Collection<FileSystemResource> files, String url, String password) {
+    private ResponseEntity<String> executeSend(AnalysisResultDTO analysisResult, Collection<FileSystemResource> files, URI destination) {
         HttpHeaders jsonHeader = new HttpHeaders();
         jsonHeader.setContentType(MediaType.APPLICATION_JSON);
         HttpEntity<AnalysisResultDTO> analysisRequestHttpEntity = new HttpEntity<>(analysisResult, jsonHeader);
@@ -138,8 +179,7 @@ public class CallbackService {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.MULTIPART_FORM_DATA);
         HttpEntity<LinkedMultiValueMap<String, Object>> entity = new HttpEntity<>(multipartRequest, headers);
-        Long submissionId = analysisResult.getId();
-        return nodeRestTemplate.exchange(url, HttpMethod.POST, entity, String.class, submissionId, password);
+        return post(destination, entity);
     }
 
 }

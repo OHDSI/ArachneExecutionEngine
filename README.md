@@ -54,6 +54,17 @@ The configuration below enables both tarball and docker execution:
 
 DataNode or WebAPI supplies the engine with `updateStatusCallback` and `resultCallback` URLs. Use addresses that resolve **from the engine**. When the services communicate over HTTP inside a Kubernetes cluster or a shared Docker network, use the internal service DNS name, port, and existing callback path. HTTP callbacks need no certificate configuration. The engine can stay private.
 
+Before upgrading, register the origins used by your asynchronous submitters in the engine configuration. An origin consists of the scheme, DNS name (or IP address), and port. Each registered origin permits callback paths on that service. Use DNS names controlled by the deployment. For example:
+
+```yaml
+callback:
+  allowed-origins:
+    - http://datanode.ohdsi.svc.cluster.local:8080
+    - https://webapi.ohdsi.svc.cluster.local
+```
+
+For Docker Compose, the equivalent engine environment setting is `CALLBACK_ALLOWEDORIGINS=http://datanode:8080,http://webapi:8080`. Use the actual service ports. The engine returns HTTP 400 before accepting an asynchronous job if either callback destination is missing or unregistered. An empty list permits synchronous analyses only. Callback endpoints must accept POST directly and return a 2xx response. The engine does not follow redirects.
+
 For HTTPS callbacks, the engine verifies the server certificate chain and the hostname by default. A certificate issued by a CA already trusted by the engine JVM needs no additional configuration. On upgrade, remove any explicit `server.ssl.strictMode=false` override to enable verification. The engine's own listener TLS is configured separately with `server.ssl.enabled`.
 
 If DataNode, WebAPI, or their TLS-terminating proxy uses a private CA:

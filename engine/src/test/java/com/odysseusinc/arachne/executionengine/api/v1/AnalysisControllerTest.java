@@ -161,6 +161,22 @@ public class AnalysisControllerTest {
                 rejection.getResponseBodyAs(ProblemDetail.class).getDetail());
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void rejectsUnregisteredStatusOrResultCallback(boolean result) {
+        AnalysisRequestDTO analysis = getAnalysis();
+        if (result) {
+            analysis.setResultCallback("https://unregistered.example/results");
+        } else {
+            analysis.setUpdateStatusCallback("https://unregistered.example/status");
+        }
+        var url = BASE_URL + ":" + serverPort + AnalysisController.REST_API_MAIN + "/analyze";
+        var rejection = assertThrows(HttpClientErrorException.BadRequest.class,
+                () -> restTemplate.postForEntity(url, getRequestEntity(analysis, getRFiles()), String.class));
+        assertEquals("Both callback URLs must use an origin configured in callback.allowed-origins.",
+                rejection.getResponseBodyAs(ProblemDetail.class).getDetail());
+    }
+
     private AnalysisRequestDTO getAnalysis() {
 
         AnalysisRequestDTO analysis = new AnalysisRequestDTO();
