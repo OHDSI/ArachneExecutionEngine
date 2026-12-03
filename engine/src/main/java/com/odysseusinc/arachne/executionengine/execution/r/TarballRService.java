@@ -23,6 +23,7 @@
 package com.odysseusinc.arachne.executionengine.execution.r;
 
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisSyncRequestDTO;
+import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.ExecutionOutcome;
 import com.odysseusinc.arachne.executionengine.config.runtimeservice.RIsolatedRuntimeProperties;
 import com.odysseusinc.arachne.executionengine.execution.Overseer;
 import com.odysseusinc.arachne.executionengine.model.descriptor.Descriptor;
@@ -113,7 +114,7 @@ public class TarballRService extends RService {
                 if (!externalJail) {
                     FileUtils.deleteQuietly(runFile);
                 }
-                cleanupEnv(file, externalJail);
+                cleanupEnv(file, externalJail, outcome);
             });
 
         } catch (IOException ex) {
@@ -197,7 +198,7 @@ public class TarballRService extends RService {
         }
     }
 
-    private void cleanupEnv(File directory, boolean externalJail) {
+    private void cleanupEnv(File directory, boolean externalJail, ExecutionOutcome outcome) {
         File temporaryScript = null;
         try {
             if (!externalJail) {
@@ -216,11 +217,15 @@ public class TarballRService extends RService {
             }
             runCleanup(new ProcessBuilder(ArrayUtils.addAll(rIsolatedRuntimeProps.getRunCmd(),
                     script.getAbsolutePath(), directory.getAbsolutePath())));
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("Interrupted during tarball cleanup", e);
-        } catch (IOException e) {
-            throw new IllegalStateException("Failed to clean up tarball environment " + directory, e);
+        } catch (IOException | InterruptedException e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            log.error("Failed to clean up tarball environment [{}]", directory, e);
+            if (outcome != null) {
+                outcome.setError(StringUtils.joinWith("; ", StringUtils.defaultIfBlank(outcome.getError(),
+                        "Tarball cleanup failed"), e.toString()));
+            }
         } finally {
             FileUtils.deleteQuietly(temporaryScript);
         }
