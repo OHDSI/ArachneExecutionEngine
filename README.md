@@ -27,7 +27,7 @@ See the instructuction to deploy the application in combination with [ARACHNE Da
 
 `runtimeservice.dist.archive` - Default image to use for running executions
 
-`runtime.local` - true/false, enables using local R runtime.
+`runtime.local=true` runs all R submissions with the host's `Rscript`, including submissions that specify a Docker image or tarball descriptor. Put `Rscript` on the engine process's `PATH` and configure a writable `analysis.dir`. Local mode requires no Docker daemon, `analysis.mount`, or runtime archive. The default is `false`.
 
 `docker.enable` - outdated option. This is only kept for backward compatibility with implementations that don't support dynamic mode detection. 
 

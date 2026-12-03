@@ -10,6 +10,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.Instant;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -37,6 +38,10 @@ public class EngineStatus {
     public static class Environments {
         private List<TarballEnvironmentDTO> tarball;
         private List<DockerEnvironmentDTO> docker;
-        private List<LocalEnvironmentDTO> local;
+        private List<LocalEnvironmentDTO> local = Collections.emptyList();
+
+        public Environments(List<TarballEnvironmentDTO> tarball, List<DockerEnvironmentDTO> docker) {
+            this(tarball, docker, Collections.emptyList());
+        }
     }
 }

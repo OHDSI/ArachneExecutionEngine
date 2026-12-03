@@ -32,20 +32,13 @@ import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisResult
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisSyncRequestDTO;
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.DataSourceUnsecuredDTO;
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.EngineStatus;
-import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.EngineStatus.Environments;
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.ExecutionOutcome;
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.Stage;
-import com.odysseusinc.arachne.execution_engine_common.descriptor.dto.DockerEnvironmentDTO;
-import com.odysseusinc.arachne.execution_engine_common.descriptor.dto.LocalEnvironmentDTO;
-import com.odysseusinc.arachne.execution_engine_common.descriptor.dto.TarballEnvironmentDTO;
 import com.odysseusinc.arachne.executionengine.aspect.FileDescriptorCount;
 import com.odysseusinc.arachne.executionengine.auth.AuthEffects;
 import com.odysseusinc.arachne.executionengine.auth.CredentialsProvider;
-import com.odysseusinc.arachne.executionengine.execution.r.DockerEnvironmentService;
-import com.odysseusinc.arachne.executionengine.execution.r.LocalEnvironmentService;
-import com.odysseusinc.arachne.executionengine.model.descriptor.converter.DescriptorConverter;
+import com.odysseusinc.arachne.executionengine.execution.r.RRuntime;
 import com.odysseusinc.arachne.executionengine.service.CdmMetadataService;
-import com.odysseusinc.arachne.executionengine.service.impl.DescriptorServiceImpl;
 import com.odysseusinc.arachne.executionengine.util.AutoCloseWrapper;
 import lombok.extern.slf4j.Slf4j;
 import net.lingala.zip4j.exception.ZipException;
@@ -98,11 +91,7 @@ public class AnalysisService {
     @Autowired
     private DriverLocations drivers;
     @Autowired
-    private DockerEnvironmentService dockerDescriptorService;
-    @Autowired
-    private DescriptorServiceImpl tarballDescriptorService;
-    @Autowired
-    private LocalEnvironmentService localEnvironmentService;
+    private RRuntime rRuntime;
 
 
     @Value("${submission.update.interval}")
@@ -205,11 +194,7 @@ public class AnalysisService {
                 ).collect(Collectors.toMap(Pair::getKey, Pair::getValue))
         ).orElseGet(Collections::emptyMap);
 
-        List<TarballEnvironmentDTO> tarballs = tarballDescriptorService.getDescriptors().stream().map(DescriptorConverter::toDto).collect(Collectors.toList());
-        List<DockerEnvironmentDTO> dockers = dockerDescriptorService.getEnvironments();
-        List<LocalEnvironmentDTO> locals = localEnvironmentService.getEnvironments();
-
-        return new EngineStatus(Instant.now(), statuses, new Environments(tarballs, dockers, locals));
+        return new EngineStatus(Instant.now(), statuses, rRuntime.getEnvironments());
     }
 
     private static ExecutionOutcome getStatus(Overseer overseer) {
