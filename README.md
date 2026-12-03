@@ -31,12 +31,29 @@ See the instructuction to deploy the application in combination with [ARACHNE Da
 
 `docker.enable` - outdated option. This is only kept for backward compatibility with implementations that don't support dynamic mode detection. 
 
+### Engine listener and certificate migration
+
+HTTPS is enabled by default on port 8888. Before upgrading an engine that serves HTTPS directly, provision a new private key and a certificate whose DNS names match the engine URL used by DataNode or WebAPI. Mount the certificate chain and key read-only (for example, from a Kubernetes TLS Secret) and configure the engine:
+
+```yaml
+server:
+  ssl:
+    enabled: true
+    certificate: file:/run/secrets/engine-tls/tls.crt
+    certificate-private-key: file:/run/secrets/engine-tls/tls.key
+```
+
+For an existing PKCS#12 identity, use `server.ssl.key-store`, `server.ssl.key-store-type=PKCS12`, and `server.ssl.key-store-password` supplied from a deployment secret. Configure DataNode, WebAPI, and HTTPS health checks to trust the issuer and use the matching service hostname. If clients pinned the old bundled certificate, roll out trust for the new identity before switching the engine and remove the old pin after the switch. Treat the previously distributed private key as public.
+
+If TLS terminates at a reverse proxy or the engine uses HTTP on a private Kubernetes or Docker network, set `SERVER_SSL_ENABLED=false` and configure the upstream to use HTTP on port 8888. The engine can remain reachable only within that network. Direct HTTPS startup requires a deployment identity. Outbound callback trust has its own configuration below.
+
 ### Sample options for creating a container for running locally
 
 The configuration below enables both tarball and docker execution:
 
     --rm                                                             // Remove on exit
-    -p 8888:8888                                                     // Bind host port to container port
+    -p 127.0.0.1:8888:8888                                           // Bind the local demo to loopback
+    -e SERVER_SSL_ENABLED=false                                      // Use HTTP for this local demo
     --add-host=host.docker.internal:host-gateway                     // Allow access to DB running on host bare
     -e RUNTIMESERVICE_DIST_ARCHIVE=/dist/r_base_focal_amd64.tar.gz   // Name of the default execution environment  
     -v ~/R-environments:/runtimes                                    // Mount host directory volume 
@@ -154,7 +171,7 @@ of the following dbms types with `cdm.dbms` parameter:
 - You can use the following template for testing purposes:
 
 ```bash
-curl --location 'https://localhost:8888/api/v1/analyze' \
+curl --location 'http://localhost:8888/api/v1/analyze' \
 --header 'arachne-compressed: false' \
 --header 'arachne-waiting-compressed-result: false' \
 --header 'arachne-attach-cdm-metadata: true' \
