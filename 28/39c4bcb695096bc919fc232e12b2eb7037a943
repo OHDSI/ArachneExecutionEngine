@@ -1,0 +1,27 @@
+engine/src/main/java/com/odysseusinc/arachne/executionengine/util/SQLUtils.java
+  s_26052393fdb221::t_dacc64fda093cb 52,69-80
+engine/src/test/java/com/odysseusinc/arachne/executionengine/service/CdmMetadataFilesTest.java
+  s_26052393fdb221::t_9009ead030a401 35,57-58
+engine/src/main/java/com/odysseusinc/arachne/executionengine/execution/r/RService.java
+  s_26052393fdb221::t_6935b2c383b62c 70,75
+engine/src/test/java/com/odysseusinc/arachne/executionengine/util/SQLUtilsTest.java
+  s_26052393fdb221::t_f67cad0a5b7729 13-14,31-47
+engine/src/main/java/com/odysseusinc/arachne/executionengine/service/CdmMetadataService.java
+  s_26052393fdb221::t_5da52c438260a6 201
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2839c4bcb695096bc919fc232e12b2eb7037a943",
+  "prompts": {},
+  "sessions": {
+    "s_26052393fdb221": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a237a8-800e-7c02-a725-00a192451f58",
+        "model": "unknown"
+      },
+      "human_author": "konstjar <user@example.com>"
+    }
+  }
+}
