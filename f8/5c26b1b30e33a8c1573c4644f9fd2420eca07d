@@ -1,0 +1,33 @@
+engine/src/main/resources/application.yml
+  s_26052393fdb221::t_e0cdf265e63760 5
+README.md
+  s_26052393fdb221::t_e0cdf265e63760 53-76
+engine/src/test/java/com/odysseusinc/arachne/executionengine/config/CallbackTlsTest.java
+  s_0d279d7b6d32e1::t_2a6baabe270036 1-100
+engine/src/main/java/com/odysseusinc/arachne/executionengine/config/IntegrationConfig.java
+  s_26052393fdb221::t_e0cdf265e63760 29,35-36,78,82-94,97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f85c26b1b30e33a8c1573c4644f9fd2420eca07d",
+  "prompts": {},
+  "sessions": {
+    "s_0d279d7b6d32e1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23c8f-a762-7853-82d5-540cad722ec1",
+        "model": "unknown"
+      },
+      "human_author": "konstjar <user@example.com>"
+    },
+    "s_26052393fdb221": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a237a8-800e-7c02-a725-00a192451f58",
+        "model": "unknown"
+      },
+      "human_author": "konstjar <user@example.com>"
+    }
+  }
+}
