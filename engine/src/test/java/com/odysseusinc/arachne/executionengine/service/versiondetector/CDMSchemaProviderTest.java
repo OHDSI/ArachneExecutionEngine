@@ -2,6 +2,8 @@ package com.odysseusinc.arachne.executionengine.service.versiondetector;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InjectMocks;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -22,11 +24,9 @@ public class CDMSchemaProviderTest {
 
         final Map<String, List<String>> common = cdmSchemaProvider.loadMandatorySchemaJson(COMMONS_SCHEMA);
 
-        assertThat(common).containsOnlyKeys("attribute_definition",
-                "care_site",
+        assertThat(common).containsOnlyKeys("care_site",
                 "cdm_source",
                 "cohort",
-                "cohort_attribute",
                 "cohort_definition",
                 "concept",
                 "concept_ancestor",
@@ -74,6 +74,13 @@ public class CDMSchemaProviderTest {
         final Map<String, List<String>> cdm531Optionals = cdmSchemaProvider.loadOptionalSchemaJson("/cdm/v5/diff_V5_3_1.json");
 
         assertThat(cdm531Optionals).containsOnlyKeys("cost", "measurement");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = CDMResources.class, names = {"V5_4_SCHEMA_DIFF", "V5_5_SCHEMA_DIFF"})
+    void usesJdbcColumnNamesForQuotedDdlIdentifiers(CDMResources resource) {
+        List<String> columns = cdmSchemaProvider.loadMandatorySchemaJson(resource.getPath()).get("note_nlp");
+        assertThat(columns).contains("offset").doesNotContain("\"offset\"");
     }
 
     @Test

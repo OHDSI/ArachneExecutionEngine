@@ -9,6 +9,8 @@ public enum CDMResources {
     V5_2_SCHEMA_DIFF("V5_2", "/cdm/v5/diff_V5_2.json"),
     V5_3_SCHEMA_DIFF("V5_3", "/cdm/v5/diff_V5_3.json"),
     V5_3_1_SCHEMA_DIFF("V5_3_1", "/cdm/v5/diff_V5_3_1.json"),
+    V5_4_SCHEMA_DIFF("V5_4", "/cdm/v5/diff_V5_4.json"),
+    V5_5_SCHEMA_DIFF("V5_5", "/cdm/v5/diff_V5_5.json"),
     V6_SCHEMA("V6_0", "/cdm/v6/cdm_V6_0.json");
 
     private final String versionDTO;

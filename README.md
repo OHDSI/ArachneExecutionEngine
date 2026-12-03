@@ -93,6 +93,10 @@ mvn -Pimpala -Dimpala.classpath=/path/to/driver clean install
 
 The packaged executable sets the Java 25 options used for Databricks Arrow and Snowflake native access when those profiles are enabled. R analyses load their own JDBC drivers from the runtime’s `JDBC_DRIVER_PATH`. Update the driver files in each R environment separately.
 
+## CDM version detection
+
+When CDM metadata is requested, the engine writes the detected schema version to `cdm_version.txt`. It checks table and column names against the published OMOP CDM definitions. A complete 5.4 schema reports `V5_4`. A schema that also contains the 5.5 tables and columns reports `V5_5`. [OHDSI 5.4 DDL](https://github.com/OHDSI/CommonDataModel/tree/v5.4.3/inst/ddl/5.4) · [OHDSI 5.5 DDL](https://github.com/OHDSI/CommonDataModel/tree/v5.5.0/inst/ddl/5.5)
+
 ## Running tests
 
 Before running tests it's required to prepare CDM database version 5.0 or newer.
