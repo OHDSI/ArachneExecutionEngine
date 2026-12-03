@@ -1,0 +1,21 @@
+engine/src/main/java/com/odysseusinc/arachne/executionengine/execution/r/TarballROverseer.java
+  s_26052393fdb221::t_68b06f01d0f7bf 51,56,71-79,84-91,110-112,114,116,118-119,137-138,140,166-175
+engine/src/test/java/com/odysseusinc/arachne/executionengine/execution/r/TarballROverseerTest.java
+  s_26052393fdb221::t_76972cc3c04361 7,34-61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dd8e5ee4f32f857cfa3b6e677b2e957055b45119",
+  "prompts": {},
+  "sessions": {
+    "s_26052393fdb221": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a237a8-800e-7c02-a725-00a192451f58",
+        "model": "unknown"
+      },
+      "human_author": "konstjar <user@example.com>"
+    }
+  }
+}
