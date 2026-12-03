@@ -1,0 +1,27 @@
+.github/checkstyle.xml
+  s_1a7e0afbdbbf2d::t_9ef2eda90a7ad9 1-12
+.github/maven-settings.xml
+  s_1a7e0afbdbbf2d::t_bcc347298a8afe 1-25
+.github/workflows/maven.yml
+  s_1a7e0afbdbbf2d::t_877efa6c553141 1,5-8,10-11,13-15,17-21,23-63
+engine/src/test/java/com/odysseusinc/arachne/executionengine/execution/r/DockerOverseerIntegrationTest.java
+  s_1a7e0afbdbbf2d::t_5a7321cb0f21bf 44,54-58,63,67-68
+pom.xml
+  s_1a7e0afbdbbf2d::t_6c8d1a69c3faaa 22-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "01adec25ffce3db1c9c8d610714ddc20e8404805",
+  "prompts": {},
+  "sessions": {
+    "s_1a7e0afbdbbf2d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a237a8-800e-7c02-a725-00a192451f58",
+        "model": "unknown"
+      },
+      "human_author": "konstjar <user@example.com>"
+    }
+  }
+}
