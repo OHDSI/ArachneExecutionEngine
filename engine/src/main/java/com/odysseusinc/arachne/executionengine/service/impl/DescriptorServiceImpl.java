@@ -1,6 +1,7 @@
 package com.odysseusinc.arachne.executionengine.service.impl;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 import com.odysseusinc.arachne.executionengine.config.runtimeservice.RIsolatedRuntimeProperties;
 import com.odysseusinc.arachne.executionengine.model.descriptor.Descriptor;
 import com.odysseusinc.arachne.executionengine.model.descriptor.DescriptorBundle;
@@ -41,7 +42,7 @@ public class DescriptorServiceImpl implements DescriptorService {
     private static final REnvParseStrategy PARSE_STRATEGY = new REnvParseStrategy();
     private static final String DESCRIPTOR_PREFIX = "descriptor";
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final JsonMapper MAPPER = JsonMapper.builderWithJackson2Defaults().build();
 
     private final Path archiveFolder;
     private final String defaultDescriptorFile;
@@ -237,7 +238,7 @@ public class DescriptorServiceImpl implements DescriptorService {
     private Descriptor deserializeDescriptor(Path path) {
         try (InputStream is = Files.newInputStream(path)) {
             return MAPPER.readValue(is, Descriptor.class);
-        } catch (IOException e) {
+        } catch (IOException | JacksonException e) {
             throw new RuntimeException("Error getting descriptor from file: " + path, e);
         }
     }

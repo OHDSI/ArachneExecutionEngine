@@ -159,7 +159,7 @@ public class TarballRService extends RService {
             File cleanupScript = new File(rIsolatedRuntimeProps.getCleanupSh());
             boolean isExternal = true;
 
-            if (!cleanupScript.exists()) {
+            if (!cleanupScript.isFile()) {
                 cleanupScript = extractToTempFile(resourceLoader, "classpath:/cleanup.sh", "ee", ".sh");
                 isExternal = false;
             }
