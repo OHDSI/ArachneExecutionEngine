@@ -2,7 +2,7 @@
 server:
   ssl:
     enabled: true
-    strictMode: false
+    strictMode: true
     key-store: classpath:keystore.jks
     key-store-password: odysseus
     key-password: odysseus

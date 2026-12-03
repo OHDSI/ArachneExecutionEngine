@@ -50,6 +50,30 @@ The configuration below enables both tarball and docker execution:
     -e DOCKER_REGISTRY_USERNAME=...                                  // (Optional) username to connect to Docker registry
     -e DOCKER_REGISTRY_PASSWORD=...                                  // (Optional) password to connect to Docker registry
 
+### Callbacks to DataNode and WebAPI
+
+DataNode or WebAPI supplies the engine with `updateStatusCallback` and `resultCallback` URLs. Use addresses that resolve **from the engine**. When the services communicate over HTTP inside a Kubernetes cluster or a shared Docker network, use the internal service DNS name, port, and existing callback path. HTTP callbacks need no certificate configuration. The engine can stay private.
+
+For HTTPS callbacks, the engine verifies the server certificate chain and the hostname by default. A certificate issued by a CA already trusted by the engine JVM needs no additional configuration. On upgrade, remove any explicit `server.ssl.strictMode=false` override to enable verification. The engine's own listener TLS is configured separately with `server.ssl.enabled`.
+
+If DataNode, WebAPI, or their TLS-terminating proxy uses a private CA:
+
+1. Obtain the public CA certificate in PEM format from the operator. Make sure the endpoint serves its intermediate certificates and that its certificate has a DNS subject alternative name matching the hostname in the callback URL. For example, a URL using `webapi.ohdsi.svc.cluster.local` needs a certificate valid for that name.
+2. Mount the CA file read-only into the engine container, for example at `/etc/arachne/tls/callback-ca.pem`. A Kubernetes ConfigMap or a Docker read-only bind mount works. The engine only needs public certificates for server verification.
+3. Set the following in the engine's Spring configuration and restart it. The `callbacks` bundle supplies the trust anchors for HTTPS callbacks to **both** DataNode and WebAPI. If their issuers differ, include the required roots for both endpoints in the PEM file.
+
+```yaml
+spring:
+  ssl:
+    bundle:
+      pem:
+        callbacks:
+          truststore:
+            certificate: file:/etc/arachne/tls/callback-ca.pem
+```
+
+The equivalent engine environment variable is `SPRING_SSL_BUNDLE_PEM_CALLBACKS_TRUSTSTORE_CERTIFICATE=file:/etc/arachne/tls/callback-ca.pem`. Submit an asynchronous analysis and confirm the receiving application gets its status updates and final result.
+
 ### Result files
 
 Synchronous responses and both callback formats use the same job-relative files. Comma-separated `resultExclusions` accept literal paths and Ant-style globs. Filtering also applies to the entries of ZIP result files. Hidden paths, JARs, `renv` directories, and filesystem links are omitted. Multipart files keep their basename and ZIP delivery preserves relative paths.
