@@ -1,0 +1,19 @@
+engine/src/main/resources/jail.sh
+  s_1a7e0afbdbbf2d::t_96703d5352df70 31-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3d616e1da5b4f1247ed3443acda5669bca76ca6b",
+  "prompts": {},
+  "sessions": {
+    "s_1a7e0afbdbbf2d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a237a8-800e-7c02-a725-00a192451f58",
+        "model": "unknown"
+      },
+      "human_author": "konstjar <user@example.com>"
+    }
+  }
+}
