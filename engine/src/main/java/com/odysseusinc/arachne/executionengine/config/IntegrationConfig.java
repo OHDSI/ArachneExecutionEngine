@@ -26,11 +26,14 @@ import org.apache.hc.client5.http.classic.HttpClient;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
 import org.apache.hc.client5.http.io.HttpClientConnectionManager;
+import org.apache.hc.client5.http.ssl.ClientTlsStrategyBuilder;
 import org.apache.hc.client5.http.ssl.NoopHostnameVerifier;
 import org.apache.hc.client5.http.ssl.SSLConnectionSocketFactory;
 import org.apache.hc.client5.http.ssl.TrustAllStrategy;
 import org.apache.hc.core5.ssl.SSLContextBuilder;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.ssl.SslBundle;
+import org.springframework.boot.ssl.SslBundles;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
@@ -72,12 +75,23 @@ public class IntegrationConfig {
     }
 
     @Configuration
-    @ConditionalOnProperty(value = "server.ssl.strictMode", havingValue = "true")
+    @ConditionalOnProperty(value = "server.ssl.strictMode", havingValue = "true", matchIfMissing = true)
     public static class strictSSLSecurityConfig {
 
         @Bean
-        public HttpClient getHttpClient() {
-            return HttpClients.createDefault();
+        public HttpClient getHttpClient(SslBundles bundles) {
+            if (!bundles.getBundleNames().contains("callbacks")) {
+                return HttpClients.createDefault();
+            }
+
+            SslBundle bundle = bundles.getBundle("callbacks");
+            var tls = ClientTlsStrategyBuilder.create()
+                    .setSslContext(bundle.createSslContext())
+                    .setTlsVersions(bundle.getOptions().getEnabledProtocols())
+                    .setCiphers(bundle.getOptions().getCiphers())
+                    .buildClassic();
+            var connections = PoolingHttpClientConnectionManagerBuilder.create().setTlsSocketStrategy(tls).build();
+            return HttpClients.custom().setConnectionManager(connections).build();
         }
     }
 }
