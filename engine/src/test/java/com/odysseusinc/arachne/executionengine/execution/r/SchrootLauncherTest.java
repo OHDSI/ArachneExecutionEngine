@@ -26,11 +26,20 @@ class SchrootLauncherTest {
                 #!/bin/sh
                 case "$1" in
                     -b) echo test-session ;;
-                    -r) while [ "$1" != "--" ]; do shift; done; shift; exec "$@" ;;
+                    -r) [ "$4" = "-u" ] && [ "$5" != root ] || exit 98
+                        while [ "$1" != "--" ]; do shift; done; shift; exec "$@" ;;
                     -e) echo "$3" > cleanup-session; exit "$CLEANUP_STATUS" ;;
                 esac
                 """);
         assertTrue(schroot.toFile().setExecutable(true));
+        Path setpriv = bin.resolve("setpriv");
+        Files.writeString(setpriv, """
+                #!/bin/sh
+                [ "$1" = "--no-new-privs" ] || exit 97
+                shift
+                exec "$@"
+                """);
+        assertTrue(setpriv.toFile().setExecutable(true));
         Path rscript = bin.resolve("Rscript");
         Files.writeString(rscript, """
                 #!/bin/sh
@@ -45,7 +54,7 @@ class SchrootLauncherTest {
         Path launcher = Path.of(getClass().getResource("/jail-schroot.sh").toURI());
         ProcessBuilder command = new ProcessBuilder("bash", launcher.toString(), workingDir.toString(),
                 "study with spaces/run analysis.R", "unused.tar.gz",
-                Files.readString(Path.of(getClass().getResource("/tarball-worker.sh").toURI()))).directory(workingDir.toFile());
+                "while IFS= read -r -d '' record && [[ -n $record ]]; do export \"$record\"; done; Rscript \"$1\"").directory(workingDir.toFile());
         command.environment().put("PATH", bin + ":" + System.getenv("PATH"));
         command.environment().put("CLEANUP_STATUS", String.valueOf(cleanupStatus));
         Path output = workingDir.resolve("launcher.log");

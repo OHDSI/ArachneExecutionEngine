@@ -23,7 +23,6 @@
 package com.odysseusinc.arachne.executionengine.execution.r;
 
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisSyncRequestDTO;
-import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.ExecutionOutcome;
 import com.odysseusinc.arachne.executionengine.config.runtimeservice.RIsolatedRuntimeProperties;
 import com.odysseusinc.arachne.executionengine.execution.Overseer;
 import com.odysseusinc.arachne.executionengine.model.descriptor.Descriptor;
@@ -60,7 +59,6 @@ import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import static org.apache.commons.io.IOUtils.closeQuietly;
 
 @Service
 @ConditionalOnProperty(name = "runtime.local", havingValue = "false", matchIfMissing = true)
@@ -115,7 +113,7 @@ public class TarballRService extends RService {
                 if (!externalJail) {
                     FileUtils.deleteQuietly(runFile);
                 }
-                cleanupEnv(file, outcome);
+                cleanupEnv(file, externalJail);
             });
 
         } catch (IOException ex) {
@@ -199,35 +197,42 @@ public class TarballRService extends RService {
         }
     }
 
-    private ExecutionOutcome cleanupEnv(File directory, ExecutionOutcome outcome) {
+    private void cleanupEnv(File directory, boolean externalJail) {
+        File temporaryScript = null;
         try {
-            File cleanupScript = new File(rIsolatedRuntimeProps.getCleanupSh());
-            boolean isExternal = true;
+            if (!externalJail) {
+                // All per-job mounts are gone once the launcher exits its private namespace.
+                runCleanup(new ProcessBuilder("sudo", "rm", "-rf", "--one-file-system", "--",
+                        directory.getAbsolutePath() + ".runtime"));
+            }
 
-            if (!cleanupScript.isFile()) {
-                cleanupScript = extractToTempFile(resourceLoader, "classpath:/cleanup.sh", "ee", ".sh");
-                isExternal = false;
-            }
-            Process p = null;
-            try {
-                ProcessBuilder pb = new ProcessBuilder((String[]) ArrayUtils.addAll(rIsolatedRuntimeProps.getRunCmd(), new String[]{cleanupScript.getAbsolutePath(), directory.getAbsolutePath()}));
-                p = pb.start();
-                p.waitFor();
-            } catch (InterruptedException ignored) {
-            } finally {
-                if (!isExternal) {
-                    FileUtils.deleteQuietly(cleanupScript);
+            File script = new File(rIsolatedRuntimeProps.getCleanupSh());
+            if (!script.isFile()) {
+                if (!externalJail) {
+                    return;
                 }
-                if (Objects.nonNull(p)) {
-                    closeQuietly(p.getOutputStream());
-                    closeQuietly(p.getInputStream());
-                    closeQuietly(p.getErrorStream());
-                }
+                temporaryScript = extractToTempFile(resourceLoader, "classpath:/cleanup.sh", "ee", ".sh");
+                script = temporaryScript;
             }
-            return outcome;
+            runCleanup(new ProcessBuilder(ArrayUtils.addAll(rIsolatedRuntimeProps.getRunCmd(),
+                    script.getAbsolutePath(), directory.getAbsolutePath())));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted during tarball cleanup", e);
         } catch (IOException e) {
-            log.error("Error cleaning up environment [{}]", directory.getPath(), e);
-            return outcome.addError("Error cleaning up environment: " + e.getMessage());
+            throw new IllegalStateException("Failed to clean up tarball environment " + directory, e);
+        } finally {
+            FileUtils.deleteQuietly(temporaryScript);
+        }
+    }
+
+    private static void runCleanup(ProcessBuilder builder) throws IOException, InterruptedException {
+        Process process = builder.redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .redirectError(ProcessBuilder.Redirect.INHERIT).start();
+        process.getOutputStream().close();
+        int status = process.waitFor();
+        if (status != 0) {
+            throw new IOException("Cleanup exited with status " + status);
         }
     }
 
