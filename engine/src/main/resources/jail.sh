@@ -23,7 +23,8 @@ analysis_environment() {
     done
 }
 
-exec sudo unshare --fork --pid --kill-child -- chroot "$JAIL" /bin/bash -ec '
+# The launcher reaps the environment writer while sudo supervises the jail.
+analysis_environment | sudo unshare --fork --pid --kill-child -- chroot "$JAIL" /bin/bash -ec '
     mount -t proc proc /proc
     while IFS= read -r -d "" entry; do
         export "$entry"
@@ -31,4 +32,4 @@ exec sudo unshare --fork --pid --kill-child -- chroot "$JAIL" /bin/bash -ec '
     # Keep the shell as namespace init so the overseer can signal R as an ordinary child.
     Rscript "/$1"
     exit $?
-' bash "$ANALYSIS_FILE" < <(analysis_environment)
+' bash "$ANALYSIS_FILE"
