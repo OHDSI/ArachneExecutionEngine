@@ -103,6 +103,11 @@ public class SQLService implements ExecutionService {
 
     private ExecutionOutcome execute(File dir, BiConsumer<String, String> callback, DataSourceUnsecuredDTO dataSource, Long id, StringBuffer stdout) {
         try (Connection conn = SQLUtils.getConnectionWithAutoCommit(dataSource)) {
+            if (dataSource.getType() == DBMSType.SNOWFLAKE) {
+                try (Statement setup = conn.createStatement()) {
+                    setup.execute("ALTER SESSION SET MULTI_STATEMENT_COUNT = 0");
+                }
+            }
             String name = conn.getMetaData().getDatabaseProductName();
             boolean singleStatement = SINGLE_STATEMENT_TYPES.contains(dataSource.getType());
             log.info("Execution [{}] connected to [{}], single statement: {}", id, name, singleStatement);
