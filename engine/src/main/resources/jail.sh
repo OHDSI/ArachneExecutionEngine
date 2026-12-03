@@ -28,5 +28,7 @@ exec sudo unshare --fork --pid --kill-child -- chroot "$JAIL" /bin/bash -ec '
     while IFS= read -r -d "" entry; do
         export "$entry"
     done
-    exec Rscript "/$1"
+    # Keep the shell as namespace init so the overseer can signal R as an ordinary child.
+    Rscript "/$1"
+    exit $?
 ' bash "$ANALYSIS_FILE" < <(analysis_environment)
