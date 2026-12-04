@@ -31,6 +31,12 @@ See the instructuction to deploy the application in combination with [ARACHNE Da
 
 `docker.enable` - outdated option. This is only kept for backward compatibility with implementations that don't support dynamic mode detection. 
 
+### Tarball R launcher environment
+
+The host launcher starts with an engine-defined executable search path and locale. The engine sends the analysis ID, database connection and schema fields, and supported driver settings on stdin for the R worker. Request values never configure the host launcher. Docker and local R use their own runtime environments.
+
+If you configure `runtimeservice.dist.jail-sh`, update that script before upgrading. The first three arguments are the job directory, entry filename, and archive. The fourth is the engine-provided Bash worker bootstrap. Preserve stdin during setup, then invoke the bootstrap **inside the isolated environment** with the R entry path as its first argument. Stdin carries UTF-8 `NAME=value` records terminated by NUL, followed by an empty record. See `jail-schroot.sh` for the supported custom launcher.
+
 ### Engine listener and certificate migration
 
 HTTPS is enabled by default on port 8888. Before upgrading an engine that serves HTTPS directly, provision a new private key and a certificate whose DNS names match the engine URL used by DataNode or WebAPI. Mount the certificate chain and key read-only (for example, from a Kubernetes TLS Secret) and configure the engine:
