@@ -44,6 +44,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
@@ -55,7 +56,7 @@ import static com.odysseusinc.arachne.executionengine.execution.r.DockerPullPoli
 import static com.odysseusinc.arachne.executionengine.execution.r.DockerPullPolicy.NEVER;
 
 @Service
-@EnableConfigurationProperties({DockerConnectionProperties.class, DockerResourceLimits.class})
+@EnableConfigurationProperties({DockerConnectionProperties.class, DockerResourceLimits.class, DockerImageProperties.class})
 @ConditionalOnProperty(name = "runtime.local", havingValue = "false", matchIfMissing = true)
 @Slf4j
 public class DockerService extends RService implements AutoCloseable {
@@ -71,22 +72,15 @@ public class DockerService extends RService implements AutoCloseable {
     @Value("${analysis.dir:/etc/executions}")
     private Path analysisRoot;
     @Getter
-    @Value("${docker.image.default:#{null}}")
-    private String defaultImage;
-
-    @Getter
-    @Value("${docker.image.filter:#{null}}")
-    private String filterRegex;
-
-    @Value("${docker.image.pull:#{T(com.odysseusinc.arachne.executionengine.execution.r.DockerPullPolicy).MISSING}}")
-    private DockerPullPolicy pull;
+    private final DockerImageProperties images;
 
     @Autowired
     @Qualifier("analysisTaskExecutor")
     private ThreadPoolTaskExecutor executor;
 
     public DockerService(DockerConnectionProperties connection, DockerRegistryProperties properties,
-                         DockerResourceLimits resources) {
+                         DockerResourceLimits resources, DockerImageProperties images) {
+        this.images = images;
         this.resources = resources;
         DefaultDockerClientConfig.Builder builder = DefaultDockerClientConfig.createDefaultConfigBuilder()
                 .withRegistryUrl(properties.getUrl())
@@ -119,7 +113,7 @@ public class DockerService extends RService implements AutoCloseable {
 
     @PostConstruct
     public void init() {
-        log.info("Initialized Docker interface [{}], pull policy: {}", host, pull);
+        log.info("Initialized Docker interface [{}], pull policy: {}", host, images.pull());
     }
 
     @Override
@@ -131,7 +125,7 @@ public class DockerService extends RService implements AutoCloseable {
         );
         Instant started = Instant.now();
         Long id = analysis.getId();
-        String image = Optional.ofNullable(analysis.getDockerImage()).orElse(defaultImage);
+        String image = Optional.ofNullable(analysis.getDockerImage()).orElse(images.defaultImage());
 
         RetainedStdout stdout = new RetainedStdout(resultLimits.maxStdoutChars());
         String script = WORKDIR + "/" + analysis.getExecutableFileName();
@@ -143,41 +137,34 @@ public class DockerService extends RService implements AutoCloseable {
             }
         };
 
-        // Look for exact tag here, ignore configuration!
         // We will only truly know the image after the execution, but need to return something right away.
-        String imageTagOrId = listEnvironments(image).findFirst().map(DockerEnvironmentDTO::getImageId).orElse(image);
+        String imageTagOrId = image == null ? null : listEnvironments(Pattern.quote(image))
+                .findFirst().map(DockerEnvironmentDTO::getImageId).orElse(image);
 
         CompletableFuture<String> init = CompletableFuture.supplyAsync(
                 () -> {
+                    if (image == null || image.isBlank()) {
+                        throw new IllegalArgumentException("No Docker image specified or configured as the default");
+                    }
+                    DockerPullPolicy pull = images.pull();
                     log.info("Execution [{}] use Docker image [{}], pull policy: {}", id, image, pull);
-                    if (pull == FORCE || pull == ALWAYS) {
-                        log.info("Execution [{}] force pull image image {}", id, image);
-                        callback.accept(Stage.INITIALIZE, "Force pull image [" + image + "]\r\n");
+                    if (pull == FORCE || pull == ALWAYS || !imageExists(image)) {
+                        if (pull == NEVER) {
+                            throw new NotFoundException("Image [" + image + "] not found");
+                        }
+                        String approved = images.approvedPullReference(image);
                         try {
-                            pullImage(callback, id, image, stdout, client);
-                            callback.accept(Stage.INITIALIZE, "Pull complete, creating container\r\n");
+                            pullImage(callback, id, approved, stdout, client);
                         } catch (DockerException e) {
                             if (pull == ALWAYS && imageExists(image)) {
                                 log.warn("Execution [{}] pull failed: {}, execution will proceed with image found locally", id, e.getMessage());
                                 callback.accept(Stage.INITIALIZE, "Execution [" + id + "] pull failed: " + e.getMessage() + ", proceed with local image");
                             } else {
-                                log.error("Execution [{}] pull failed: ", id, e);
-                                callback.accept(Stage.INITIALIZE, ExceptionUtils.getStackTrace(e));
                                 throw e;
                             }
                         }
-                    } else if (imageExists(image)) {
-                        log.info("Execution [{}] image found, will proceed without pull", id);
-                        callback.accept(Stage.INITIALIZE, "Image found, proceed to execution\r\n");
-                    } else if (pull == NEVER) {
-                        log.info("Execution [{}] image not found, aborting", id);
-                        callback.accept(Stage.INITIALIZE, "Image image not found, aborting\r\n");
-                        throw new NotFoundException("Image [" + image + "] not found");
                     } else {
-                        log.info("Execution [{}] image not found, proceed with pull", id);
-                        callback.accept(Stage.INITIALIZE, "Image [" + image + "] not found, proceed to pull\r\n");
-                        pullImage(callback, id, image, stdout, client);
-                        callback.accept(Stage.INITIALIZE, "Pull complete, creating container\r\n");
+                        callback.accept(Stage.INITIALIZE, "Image found, will proceed without pull\r\n");
                     }
                     log.info("Execution [{}] creating container with image [{}]", id, image);
                     String containerId = createContainer(analysisDir, env, image, script);
@@ -268,7 +255,7 @@ public class DockerService extends RService implements AutoCloseable {
     }
 
     public List<DockerEnvironmentDTO> listEnvironments() {
-        return Optional.ofNullable(filterRegex).map(regex ->
+        return Optional.ofNullable(images.filter()).map(regex ->
                 Stream.concat(
                         Streams.from(defaultImage()), listEnvironments(regex)
                 ).collect(Collectors.toList())
@@ -278,7 +265,7 @@ public class DockerService extends RService implements AutoCloseable {
     }
 
     private Optional<DockerEnvironmentDTO> defaultImage() {
-        return Optional.ofNullable(defaultImage).map(img -> new DockerEnvironmentDTO(null, Arrays.asList(defaultImage)));
+        return Optional.ofNullable(images.defaultImage()).map(img -> new DockerEnvironmentDTO(null, List.of(img)));
     }
 
     private Stream<DockerEnvironmentDTO> listEnvironments(String filterRegex) {
