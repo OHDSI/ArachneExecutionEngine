@@ -4,6 +4,7 @@ import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisReques
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.DataSourceUnsecuredDTO;
 import com.odysseusinc.arachne.executionengine.auth.AuthEffects;
 import com.odysseusinc.arachne.executionengine.auth.CredentialsProvider;
+import com.odysseusinc.arachne.executionengine.config.properties.UploadArchiveLimits;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -35,7 +36,8 @@ class RejectedWorkspaceTest {
         var service = new AnalysisService(List.of(backend), 60);
         ReflectionTestUtils.setField(service, "credentialProviders", List.of(provider));
         ReflectionTestUtils.setField(service, "drivers", new DriverLocations());
-        ReflectionTestUtils.setField(service, "workspaceCleanup", new WorkspaceCleanup(cleanup));
+        ReflectionTestUtils.setField(service, "workspaces", new SubmissionWorkspaces(parent.toString(), cleanup,
+                UploadArchiveLimits.DEFAULTS, List.of(), null, null));
 
         Path workspace = Files.createTempDirectory(parent, "exec-");
         var request = new AnalysisRequestDTO();

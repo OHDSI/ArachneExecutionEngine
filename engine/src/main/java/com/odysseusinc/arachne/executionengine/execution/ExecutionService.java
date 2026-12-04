@@ -9,6 +9,7 @@ import java.util.function.BiConsumer;
 public interface ExecutionService {
      String getExtension();
 
+     /** Start quota supervision before registering finalizers that free workspace storage. */
      Overseer analyze(AnalysisSyncRequestDTO analysis, File dir, BiConsumer<String, String> callback, Integer updateInterval, AuthEffects auth);
 
 }

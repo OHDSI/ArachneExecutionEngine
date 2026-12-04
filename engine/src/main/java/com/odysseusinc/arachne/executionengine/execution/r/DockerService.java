@@ -35,6 +35,7 @@ import org.springframework.stereotype.Service;
 
 import java.io.File;
 import java.net.URI;
+import java.nio.file.Path;
 import java.security.KeyStoreException;
 import java.time.Instant;
 import java.util.Arrays;
@@ -65,6 +66,8 @@ public class DockerService extends RService implements AutoCloseable {
      */
     @Value("${analysis.mount}")
     private String analysisMount;
+    @Value("${analysis.dir:/etc/executions}")
+    private Path analysisRoot;
     @Getter
     @Value("${docker.image.default:#{null}}")
     private String defaultImage;
@@ -181,7 +184,9 @@ public class DockerService extends RService implements AutoCloseable {
                 },
                 executor
         );
-        return new DockerOverseer(id, client, started, runtimeTimeOutSec, stdout, init, updateInterval, sendCallback, imageTagOrId, killTimeoutSec);
+        Overseer job = new DockerOverseer(id, client, started, runtimeTimeOutSec, stdout, init, updateInterval, sendCallback, imageTagOrId, killTimeoutSec);
+        workspaces.supervise(analysisDir, job);
+        return job;
     }
 
     private boolean imageExists(String image) {
@@ -226,7 +231,12 @@ public class DockerService extends RService implements AutoCloseable {
     }
 
     private String createContainer(File analysisDir, List<String> env, String image, String script) {
-        String hostPath = analysisMount + "/" + analysisDir.getName();
+        Path root = analysisRoot.toAbsolutePath().normalize();
+        Path job = analysisDir.toPath().toAbsolutePath().normalize();
+        if (!job.startsWith(root)) {
+            throw new IllegalArgumentException("Analysis workspace outside analysis.dir");
+        }
+        String hostPath = Path.of(analysisMount).resolve(root.relativize(job)).toString();
         HostConfig hostConfig = HostConfig.newHostConfig()
                 .withBinds(new Bind(hostPath, new Volume(WORKDIR)))
                 .withAutoRemove(true);

@@ -91,7 +91,7 @@ public class AnalysisService {
     @Autowired
     private CallbackService callbackService;
     @Autowired
-    private WorkspaceCleanup workspaceCleanup;
+    private SubmissionWorkspaces workspaces;
     @Autowired
     private DriverLocations drivers;
     @Autowired
@@ -162,7 +162,7 @@ public class AnalysisService {
                 if (auth instanceof AuthEffects.Cleanup) {
                     ((AuthEffects.Cleanup) auth).cleanup();
                 }
-                if (attachCdmMetadata && overseer.canCollectCdmMetadata()) {
+                if (attachCdmMetadata && !SubmissionWorkspaces.workspaceFailure(outcome) && overseer.canCollectCdmMetadata()) {
                     attachMetadata(analysis, analysisDir);
                 }
             });
@@ -229,7 +229,7 @@ public class AnalysisService {
         try {
             submitted = analyze(analysis, analysisDir, attachCdmMetadata, callback, submissionUpdateInterval);
         } catch (Throwable e) {
-            workspaceCleanup.release(analysisDir);
+            workspaces.release(analysisDir);
             if (e instanceof ResponseStatusException rejection) {
                 throw rejection;
             }
@@ -238,7 +238,7 @@ public class AnalysisService {
         }
         if (submitted.isEmpty()) {
             log.info("Execution [{}] runtime file type is not recognized.", analysis.getId());
-            workspaceCleanup.release(analysisDir);
+            workspaces.release(analysisDir);
             return new AnalysisRequestStatusDTO(analysis.getId(), NOT_RECOGNIZED, null);
         }
 
@@ -247,9 +247,13 @@ public class AnalysisService {
             try {
                 log.info("Execution [{}] completed, sending results...", analysis.getId());
                 AnalysisResultDTO result = buildResult(analysis, outcome, throwable);
-                deliverResults(analysis, analysisDir, compressedResult, chunkSize, result);
+                if (SubmissionWorkspaces.workspaceFailure(outcome)) {
+                    callbackService.sendResults(result, null, analysis.getResultCallback(), analysis.getCallbackPassword());
+                } else {
+                    deliverResults(analysis, analysisDir, compressedResult, chunkSize, result);
+                }
             } finally {
-                workspaceCleanup.release(analysisDir);
+                workspaces.release(analysisDir);
             }
         });
         return new AnalysisRequestStatusDTO(analysis.getId(), overseer.getType(), overseer.getEnvironment());

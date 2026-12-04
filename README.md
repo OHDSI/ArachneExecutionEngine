@@ -152,6 +152,27 @@ Synchronous responses and both callback formats use the same job-relative files.
 
 By default, the engine deletes each job workspace under `analysis.dir` after the synchronous download finishes or the client disconnects, after callback delivery finishes, or when a staged submission is rejected. Set `submission.cleanupResults=false` to retain these workspaces for inspection. Temporary response files and incomplete uploads are always removed.
 
+### Per-job workspace disk quotas
+
+On Linux, mount one dedicated, fixed-capacity filesystem per job slot under `analysis.dir`. Configure a comma-separated list of relative mount paths. For example, with two independently provisioned volumes mounted at `/jobs/a` and `/jobs/b`, use the following engine properties.
+
+```properties
+analysis.dir=/jobs
+submission.workspace.slots=a,b
+submission.workspace.max-size=10GB
+submission.workspace.max-inodes=1000000
+submission.cleanupResults=true
+```
+
+The example limits are the default maximum accepted capacities per slot. The filesystem enforces its actual byte and inode limits on every write. The engine checks both capacities at startup using Linux GNU `/usr/bin/stat` and rejects ordinary directories, shared devices and oversized mounts. With no slots or limits configured, existing deployments continue to use their shared workspace directory.
+
+Use fixed-size disk-backed volumes with finite inode counts for large studies. Provision storage for the sum of all slots and size each for inputs, expanded archives, temporary files, output and, for tarball R, the extracted runtime. A Linux tmpfs mounted with explicit `size` and `nr_inodes` options also works for small jobs. In Kubernetes, verify the mounted filesystem's actual capacity and inode count inside the engine pod. A pod ephemeral-storage limit alone does not provide per-job isolation. For Docker R the daemon must see the same mounts under `analysis.mount`.
+
+Each staged, queued, running or delivering submission holds one slot. If they are all occupied, submission returns HTTP 503. When a job fills its filesystem, the engine checks for exhaustion once a second during execution and again on completion. It requests cancellation of a still-running job, reports failure and skips partial results. For tarball R, the engine also checks before jail cleanup. Its R startup profile records filesystem exhaustion during an R error so releasing R session temporary files on exit cannot hide that observation. A synchronous request receives HTTP 507. Size the slot count for the number of submissions the deployment should accept concurrently, including slow downloads and callbacks.
+
+Slot leases survive an engine crash. If cleanup leaves a `lease` directory, first confirm that the owning job, its runtime and result delivery have stopped before clearing its files and lease. Servlet multipart spooling, result snapshots, callback ZIPs and writes outside the workspace use separate storage. Give the engine's temporary directory its own storage budget.
+
+
 The engine stages a private copy of the selected files for delivery. Allow space for this copy in the JVM temporary directory. The analysis filesystem must provide Java secure directory streams (available with the default Linux and macOS providers). Result collection reports an error on providers without this capability, including native Windows.
 
 | Engine property | Default | Scope |

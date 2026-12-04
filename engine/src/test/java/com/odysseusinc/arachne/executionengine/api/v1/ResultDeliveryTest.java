@@ -5,7 +5,7 @@ import com.odysseusinc.arachne.executionengine.config.properties.ResultLimits;
 import com.odysseusinc.arachne.executionengine.config.properties.UploadArchiveLimits;
 import com.odysseusinc.arachne.executionengine.execution.AnalysisService;
 import com.odysseusinc.arachne.executionengine.execution.CallbackService;
-import com.odysseusinc.arachne.executionengine.execution.WorkspaceCleanup;
+import com.odysseusinc.arachne.executionengine.execution.SubmissionWorkspaces;
 import com.odysseusinc.arachne.executionengine.util.ResultSnapshots;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -19,7 +19,6 @@ import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpEntity;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.util.unit.DataSize;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -32,18 +31,22 @@ class ResultDeliveryTest {
     @TempDir
     Path parent;
 
+    private SubmissionWorkspaces workspaces(boolean cleanup) throws Exception {
+        return new SubmissionWorkspaces(parent.toString(), cleanup, UploadArchiveLimits.DEFAULTS, List.of(), null, null);
+    }
+
     @Test
     void allThreeDeliveryModesHonorTheRequestExclusions() throws Exception {
         var request = new AnalysisRequestDTO();
         request.setId(1L);
         request.setResultExclusions("omit.csv");
         var callback = new CallbackService(snapshots);
-        var responseFiles = new SynchronousResultFiles(new WorkspaceCleanup(true), snapshots, limits);
+        var workspaces = workspaces(true);
+        var responseFiles = new SynchronousResultFiles(workspaces, snapshots, limits);
         Path stagedFile;
         try {
             var controller = new AnalysisController(mock(AnalysisService.class), callback, null,
-                    UploadArchiveLimits.DEFAULTS, responseFiles);
-            ReflectionTestUtils.setField(controller, "analysisParentDir", parent.toString());
+                    workspaces, responseFiles);
             var sync = controller.analyzeSync(request, List.of(
                     new MockMultipartFile("file", "keep.csv", null, new byte[]{42}),
                     new MockMultipartFile("file", "omit.csv", null, new byte[]{24})));
@@ -79,12 +82,11 @@ class ResultDeliveryTest {
     void requestTeardownHonorsWorkspaceRetentionAndPreservesSiblings(boolean cleanup) throws Exception {
         Path sibling = Files.createDirectory(parent.resolve("other-job"));
         Path marker = Files.writeString(sibling.resolve("result.txt"), "keep");
-        var response = new SynchronousResultFiles(new WorkspaceCleanup(cleanup), snapshots, limits);
+        var response = new SynchronousResultFiles(workspaces(cleanup), snapshots, limits);
         Path workspace;
         Path snapshot;
         try {
-            workspace = response.stage(List.of(new MockMultipartFile("file", "input.csv", null, new byte[]{42})),
-                    parent.toString()).toPath();
+            workspace = response.stage(List.of(new MockMultipartFile("file", "input.csv", null, new byte[]{42}))).toPath();
             Files.createSymbolicLink(workspace.resolve("link"), sibling);
             snapshot = response.collect(null).getFirst().toPath();
             assertThat(workspace.resolve("input.csv")).isRegularFile();

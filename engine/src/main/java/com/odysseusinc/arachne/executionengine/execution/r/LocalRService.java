@@ -47,9 +47,11 @@ public class LocalRService extends RService implements RRuntime {
             log.info("Execution [{}] start local R process: {}", id, pb.command());
             Process process = pb.start();
 
-            return new TarballROverseer(
+            Overseer job = new TarballROverseer(
                     id, process, runtimeTimeOutSec, callback, updateInterval, started, ENVIRONMENT_ID, killTimeoutSec, new RetainedStdout(resultLimits.maxStdoutChars())
             );
+            workspaces.supervise(file, job);
+            return job;
 
         } catch (IOException ex) {
             throw new UncheckedIOException("Unable to start Rscript for analysis " + id, ex);

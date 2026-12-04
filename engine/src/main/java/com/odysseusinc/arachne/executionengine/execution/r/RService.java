@@ -8,6 +8,7 @@ import com.odysseusinc.arachne.executionengine.auth.AuthEffects.AddEnvironmentVa
 import com.odysseusinc.arachne.executionengine.config.properties.ResultLimits;
 import com.odysseusinc.arachne.executionengine.execution.DriverLocations;
 import com.odysseusinc.arachne.executionengine.execution.Overseer;
+import com.odysseusinc.arachne.executionengine.execution.SubmissionWorkspaces;
 import com.odysseusinc.arachne.executionengine.util.SQLUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -49,6 +50,8 @@ public abstract class RService {
     private static final String RUNTIME_ENV_DRIVER_PATH = "JDBC_DRIVER_PATH";
     @Autowired
     protected ResultLimits resultLimits;
+    @Autowired
+    protected SubmissionWorkspaces workspaces;
 
     @Value("${runtime.killTimeoutSec:30}")
     protected int killTimeoutSec;

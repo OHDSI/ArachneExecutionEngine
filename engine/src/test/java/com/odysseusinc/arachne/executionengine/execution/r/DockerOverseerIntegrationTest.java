@@ -16,9 +16,11 @@ import com.github.dockerjava.transport.DockerHttpClient;
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.ExecutionOutcome;
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.Stage;
 import com.odysseusinc.arachne.executionengine.execution.RetainedStdout;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
@@ -124,14 +126,47 @@ class DockerOverseerIntegrationTest {
         assertEquals(outcome.getError(), overseer.abort().join().getError());
     }
 
+    @Test
+    void tarballProfileRecordsInodeExhaustionBeforeRDeletesItsTempDirectory() throws Exception {
+        String profile;
+        try (var input = getClass().getResourceAsStream("/tarball-quota.R")) {
+            profile = new String(input.readAllBytes(), StandardCharsets.UTF_8).replace("@quotaMarker@", "probe");
+        }
+        String script = """
+                cd /work
+                printf '%s' "$1" > /tmp/profile.R
+                export R_PROFILE_USER=/tmp/profile.R TMPDIR=/work
+                check_error() {
+                    printf x > probe
+                    exec 3<>probe
+                    rc=0
+                    Rscript -e "$1" || rc=$?
+                    test "$rc" = 1
+                    test "$(stat -Lc %s /proc/self/fd/3)" = "$2"
+                    test "$(stat -f -c %d /work)" -gt 0
+                    exec 3>&-
+                }
+                check_error 'stop("unrelated analysis error")' 1
+                check_error 'for (i in 1:64) stopifnot(file.create(as.character(i)))' 0
+                """;
+        var config = HostConfig.newHostConfig().withTmpFs(Map.of("/work", "size=1m,nr_inodes=32"));
+        var result = runContainer(config, TIMEOUT_SEC, "sh", "-ec", script, "sh", profile)
+                .getResult().get(60, TimeUnit.SECONDS);
+        assertEquals(Stage.COMPLETED, result.getStage(), result.getStdout());
+    }
+
     private DockerOverseer runR(String rExpr) {
         return runR(rExpr, TIMEOUT_SEC);
     }
 
     private DockerOverseer runR(String rExpr, int timeoutSec) {
+        return runContainer(HostConfig.newHostConfig(), timeoutSec, "Rscript", "-e", rExpr);
+    }
+
+    private DockerOverseer runContainer(HostConfig config, int timeoutSec, String... args) {
         CreateContainerResponse container = client.createContainerCmd(IMAGE)
-                .withHostConfig(HostConfig.newHostConfig().withAutoRemove(true))
-                .withCmd("Rscript", "-e", rExpr)
+                .withHostConfig(config.withAutoRemove(true))
+                .withCmd(args)
                 .exec();
         startedContainers.add(container.getId());
         client.startContainerCmd(container.getId()).exec();

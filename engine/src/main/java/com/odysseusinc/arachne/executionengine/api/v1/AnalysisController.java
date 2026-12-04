@@ -27,17 +27,15 @@ import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisReques
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisResultDTO;
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisSyncRequestDTO;
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.EngineStatus;
-import com.odysseusinc.arachne.executionengine.config.properties.UploadArchiveLimits;
+import com.odysseusinc.arachne.executionengine.execution.SubmissionWorkspaces;
 import com.odysseusinc.arachne.executionengine.execution.AnalysisService;
 import com.odysseusinc.arachne.executionengine.execution.CallbackService;
 import com.odysseusinc.arachne.executionengine.execution.RetainedStdout;
-import com.odysseusinc.arachne.executionengine.util.AnalisysUtils;
 import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiOperation;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpEntity;
@@ -90,18 +88,15 @@ public class AnalysisController {
     private final CallbackService callbackService;
     private final ThreadPoolTaskExecutor threadPoolExecutor;
 
-    private final UploadArchiveLimits archiveLimits;
+    private final SubmissionWorkspaces workspaces;
     private final SynchronousResultFiles synchronousResults;
-
-    @Value("${analysis.dir:/etc/executions}")
-    private String analysisParentDir;
 
     @Autowired
     public AnalysisController(AnalysisService analysisService, CallbackService callbackService,
-                              ThreadPoolTaskExecutor threadPoolExecutor, UploadArchiveLimits archiveLimits,
+                              ThreadPoolTaskExecutor threadPoolExecutor, SubmissionWorkspaces workspaces,
                               SynchronousResultFiles synchronousResults) {
 
-        this.archiveLimits = archiveLimits;
+        this.workspaces = workspaces;
         this.synchronousResults = synchronousResults;
         this.analysisService = analysisService;
         this.callbackService = callbackService;
@@ -155,7 +150,7 @@ public class AnalysisController {
         callbackService.validateCallbacks(analysisRequest);
         try {
             log.info("Request [{}] received", id);
-            File analysisDir = AnalisysUtils.extractFiles(files, analysisParentDir, compressed, archiveLimits);
+            File analysisDir = workspaces.stage(files, compressed);
             Integer extracted = Optional.ofNullable(analysisDir.list()).map(dir -> dir.length).orElse(-1);
             log.info("Request [{}] extracted {} files to [{}]", id, extracted, analysisDir.getAbsolutePath());
             AnalysisRequestStatusDTO result = analysisService.analyze(analysisRequest, analysisDir, waitCompressedResult, attachCdmMetadata, chunkSize);
@@ -184,7 +179,7 @@ public class AnalysisController {
         validateAuthentication(analysisRequest);
         Long id = analysisRequest.getId();
         log.info("Started processing request for synchronous analysis ID = {}", id);
-        final File analysisDir = synchronousResults.stage(files, analysisParentDir);
+        final File analysisDir = synchronousResults.stage(files);
         log.info("Extracted files for synchronous analysis ID = {}", id);
 
         // Capture the request-owned log on this thread before the executor invokes the callback.
@@ -214,7 +209,10 @@ public class AnalysisController {
         Long id = request.getId();
         try {
             return analysisService.analyze(request, directory, false, callback, 100).map(overseer -> {
-                overseer.getResult().join();
+                var outcome = overseer.getResult().join();
+                if (SubmissionWorkspaces.workspaceFailure(outcome)) {
+                    throw new ResponseStatusException(HttpStatus.INSUFFICIENT_STORAGE, outcome.getError());
+                }
                 long elapsedTime = System.currentTimeMillis() - startTime;
                 log.info("Execution of synchronous analysis ID = {} took: {} sec", id, elapsedTime / 1000);
                 return new AnalysisRequestStatusDTO(id, overseer.getType(), overseer.getEnvironment());
