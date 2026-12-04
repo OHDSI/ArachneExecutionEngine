@@ -1,0 +1,31 @@
+README.md
+  s_1a7e0afbdbbf2d::t_e50962f80ef121 32-33
+engine/src/main/java/com/odysseusinc/arachne/executionengine/execution/AnalysisService.java
+  s_1a7e0afbdbbf2d::t_5abaab4c84a6a3 233-236
+engine/src/main/java/com/odysseusinc/arachne/executionengine/service/impl/DescriptorScanBudget.java
+  s_1a7e0afbdbbf2d::t_5abaab4c84a6a3 1-48
+engine/src/test/java/com/odysseusinc/arachne/executionengine/service/DescriptorArchiveLimitsTest.java
+  s_1a7e0afbdbbf2d::t_e50962f80ef121 1-68
+  s_1a7e0afbdbbf2d::t_11b453d1de7bd3 69-70
+engine/src/main/java/com/odysseusinc/arachne/executionengine/api/v1/AnalysisController.java
+  s_1a7e0afbdbbf2d::t_5abaab4c84a6a3 63,222-223
+engine/src/main/java/com/odysseusinc/arachne/executionengine/service/impl/DescriptorServiceImpl.java
+  s_1a7e0afbdbbf2d::t_5abaab4c84a6a3 25,50,60,64,91,101-102,104,210,215,229,234-237
+  s_1a7e0afbdbbf2d::t_e50962f80ef121 5,92-95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "15d9b2568c40ca6b4257913e9307c8eef45ba6bc",
+  "prompts": {},
+  "sessions": {
+    "s_1a7e0afbdbbf2d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a237a8-800e-7c02-a725-00a192451f58",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "konstjar <user@example.com>"
+    }
+  }
+}
