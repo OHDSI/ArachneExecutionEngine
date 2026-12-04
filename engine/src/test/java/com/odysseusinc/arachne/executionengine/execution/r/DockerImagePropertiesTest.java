@@ -43,6 +43,25 @@ class DockerImagePropertiesTest {
     }
 
     @Test
+    void explicitWildcardApprovesTaggedAndUntaggedImages() {
+        context.withPropertyValues("docker.image.allowed-pulls=*").run(app -> {
+            var images = app.getBean(DockerImageProperties.class);
+            assertThat(images.approvedPullReference("r-base:4.4.2")).isEqualTo("r-base:4.4.2");
+            assertThat(images.approvedPullReference("registry.example:5000/team/r"))
+                    .isEqualTo("registry.example:5000/team/r:latest");
+            assertThatIllegalArgumentException().isThrownBy(() -> images.approvedPullReference(" "));
+            assertThatIllegalArgumentException().isThrownBy(() -> images.approvedPullReference("r-base:"));
+        });
+    }
+
+    @Test
+    void partialWildcardsDoNotApproveOtherReferences() {
+        context.withPropertyValues("docker.image.allowed-pulls=team/*").run(app ->
+                assertThatIllegalArgumentException().isThrownBy(() ->
+                        app.getBean(DockerImageProperties.class).approvedPullReference("team/study:1")));
+    }
+
+    @Test
     void rejectsEmptyTagOrDigestEvenIfListed() {
         var images = new DockerImageProperties(null, null, DockerPullPolicy.ALWAYS, Set.of("r-base:", "r-base@"));
         assertThatIllegalArgumentException().isThrownBy(() -> images.approvedPullReference("r-base:"));

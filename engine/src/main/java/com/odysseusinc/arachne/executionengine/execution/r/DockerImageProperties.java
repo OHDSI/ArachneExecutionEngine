@@ -13,7 +13,8 @@ public record DockerImageProperties(@Name("default") String defaultImage, String
     }
 
     String approvedPullReference(String image) {
-        if (image == null || image.isBlank() || !(image.equals(defaultImage) || allowedPulls.contains(image))) {
+        if (image == null || image.isBlank()
+                || !(image.equals(defaultImage) || allowedPulls.contains(image) || allowedPulls.contains("*"))) {
             throw new IllegalArgumentException("Docker image pull is not approved by the engine operator");
         }
         if (image.endsWith(":") || image.endsWith("@")) {
