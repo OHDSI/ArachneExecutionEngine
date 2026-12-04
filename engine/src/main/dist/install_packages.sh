@@ -50,11 +50,11 @@ apt update && apt install -yf libpq-dev libgit2-dev libssh2-1-dev build-essentia
   libprotobuf-dev protobuf-compiler libharfbuzz-dev libfribidi-dev libfreetype6-dev libpng-dev libtiff5-dev libjpeg-dev libsodium-dev libjq-dev \
   libopenblas-dev automake software-properties-common dirmngr cmake gfortran libbz2-dev libopenblas-dev libsecret-1-dev pciutils
 
-wget http://cdn.azul.com/zcek/bin/ZuluJCEPolicies.zip \
-        && echo "8021a28b8cac41b44f1421fd210a0a0822fcaf88d62d2e70a35b2ff628a8675a  ZuluJCEPolicies.zip" | sha256sum -c - \
-        && unzip -oj ZuluJCEPolicies.zip ZuluJCEPolicies/local_policy.jar -d /usr/lib/jvm/java-8-openjdk-amd64/jre/lib/security/ \
-        && unzip -oj ZuluJCEPolicies.zip ZuluJCEPolicies/US_export_policy.jar -d /usr/lib/jvm/java-8-openjdk-amd64/jre/lib/security/ \
-        && rm -f ZuluJCEPolicies.zip
+wget -O ZuluJCEPolicies.zip https://cdn.azul.com/zcek/bin/ZuluJCEPolicies.zip || exit 1
+echo "8021a28b8cac41b44f1421fd210a0a0822fcaf88d62d2e70a35b2ff628a8675a  ZuluJCEPolicies.zip" | sha256sum -c - || exit 1
+unzip -oj ZuluJCEPolicies.zip ZuluJCEPolicies/local_policy.jar -d /usr/lib/jvm/java-8-openjdk-amd64/jre/lib/security/ || exit 1
+unzip -oj ZuluJCEPolicies.zip ZuluJCEPolicies/US_export_policy.jar -d /usr/lib/jvm/java-8-openjdk-amd64/jre/lib/security/ || exit 1
+rm -f ZuluJCEPolicies.zip
 
 # Redshift Certificate Authority Bundle
 wget https://s3.amazonaws.com/redshift-downloads/redshift-keytool.jar && java -jar redshift-keytool.jar -s && rm -f redshift-keytool.jar
@@ -106,13 +106,12 @@ _EOF_
 # Miniconda for Python 3.8
 # Using 4.5.12 since latest version failed during installation
 # https://github.com/conda/conda/issues/10143
-wget https://repo.anaconda.com/miniconda/Miniconda3-4.5.12-Linux-x86_64.sh
-
-if [ "$(sha256sum Miniconda3-4.5.12-Linux-x86_64.sh)" -ne "866ae9dff53ad0874e1d1a60b1ad1ef8" ]; then
-  echo "Miniconda checksum failed, try again"
-  exit 1
-fi
-bash Miniconda3-4.5.12-Linux-x86_64.sh -b -p /root/miniconda -f || exit 1
+installer=Miniconda3-4.5.12-Linux-x86_64.sh
+# SHA-256 published for this release at https://repo.anaconda.com/miniconda/
+installer_sha256=e5e5b4cd2a918e0e96b395534222773f7241dc59d776db1b9f7fedfcb489157a
+wget -O "$installer" "https://repo.anaconda.com/miniconda/$installer" || exit 1
+printf '%s  %s\n' "$installer_sha256" "$installer" | sha256sum -c - || exit 1
+bash "$installer" -b -p /root/miniconda -f || exit 1
 echo 'export PATH=$PATH:/root/miniconda/bin' >> /root/.bashrc
 ln -s /root/miniconda/bin/conda /usr/bin/conda
 ln -s /root/miniconda/bin/conda-env /usr/bin/conda-env
