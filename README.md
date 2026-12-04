@@ -19,6 +19,19 @@ See the instructuction to deploy the application in combination with [ARACHNE Da
 
 `docker.image.filter` - a regex used to scan for docker images to be listed. Specifying enables docker execution support and image scanning.
 
+`docker.image.allowed-pulls` lists the additional image references the engine may pull. The configured `docker.image.default` is approved automatically. Before upgrading, add every other image that clients need the engine to download. Use the same literal reference clients submit, including the registry, port, tag or digest when present. An approved untagged name pulls only `:latest`. The discovery regex does not grant pull approval.
+
+```yaml
+docker:
+  image:
+    default: odysseusinc/r-hades:2023q3v3
+    allowed-pulls:
+      - r-base:4.4.1
+      - registry.example.org:5000/ohdsi/study-r:2026q4
+```
+
+With `MISSING` or `NEVER`, an image already available on the daemon can run without a pull. With `ALWAYS` or `FORCE`, every job needs an approved pull reference, including jobs using cached images. A denied pull fails the job during initialization. Existing image retention and pruning remain under daemon administration.
+
 `docker.image.pull` - policy that defines when docker images should be pulled. The possible values are as follows:  
     `NEVER`   Never pull any images. If image does not exist in local repository, fail analysis.  
     `MISSING` If image exists in local repository, use it. Do not check for updated image.  

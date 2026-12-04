@@ -45,7 +45,7 @@ public class DockerEnvironmentService {
             }
             environments = latest;
         } catch (Exception e) {
-            log.error("Failed to scan for docker images, regex = [{}], default image = [{}]: {}", service.getFilterRegex(), service.getDefaultImage(), e.getMessage());
+            log.error("Failed to scan for docker images, regex = [{}], default image = [{}]: {}", service.getImages().filter(), service.getImages().defaultImage(), e.getMessage());
             log.debug(e.getMessage(), e);
         }
     }
