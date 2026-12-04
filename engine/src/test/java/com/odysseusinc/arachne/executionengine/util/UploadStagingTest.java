@@ -71,7 +71,8 @@ class UploadStagingTest {
         var first = archive("a.zip", Map.of("code/", 0, "code/analysis.R", 8192));
         var last = archive("b.zip", Map.of("params", 1));
         var limits = new UploadArchiveLimits(DataSize.ofBytes(8193), 3);
-        Path job = AnalisysUtils.extractFiles(List.of(first, last), parent.toString(), true, limits).toPath();
+        var empty = archive("empty.zip", Map.of());
+        Path job = AnalisysUtils.extractFiles(List.of(first, last, empty), parent.toString(), true, limits).toPath();
         assertThat(job.resolve("code/analysis.R")).hasSize(8192);
         assertThat(job.resolve("params")).hasSize(1);
     }
@@ -86,6 +87,18 @@ class UploadStagingTest {
                         AnalisysUtils.extractFiles(List.of(first, last), parent.toString(), true, limits))
                 .satisfies(e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONTENT_TOO_LARGE));
         assertThat(parent).isEmptyDirectory();
+    }
+
+    @Test
+    void countsNumberedSplitZipEntriesFromTheLastPart() throws IOException {
+        byte[] zip = archive("study.zip", Map.of("study.R", 40)).getBytes();
+        int split = zip.length / 2;
+        Path first = Files.write(parent.resolve("study.zip.001"), java.util.Arrays.copyOf(zip, split));
+        Files.write(parent.resolve("study.zip.002"), java.util.Arrays.copyOfRange(zip, split, zip.length));
+
+        Path job = Files.createDirectory(parent.resolve("job"));
+        ZipUtils.unzipFiles(List.of(first), job, new UploadArchiveLimits(DataSize.ofBytes(40), 1));
+        assertThat(job.resolve("study.R")).hasSize(40);
     }
 
     @Test
