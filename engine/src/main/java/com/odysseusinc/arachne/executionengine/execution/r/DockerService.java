@@ -126,6 +126,10 @@ public class DockerService extends RService implements AutoCloseable {
             sendCallback.accept(stage, out);
         };
 
+        // Look for exact tag here, ignore configuration!
+        // We will only truly know the image after the execution, but need to return something right away.
+        String imageTagOrId = listEnvironments(image).findFirst().map(DockerEnvironmentDTO::getImageId).orElse(image);
+
         CompletableFuture<String> init = CompletableFuture.supplyAsync(
                 () -> {
                     log.info("Execution [{}] use Docker image [{}], pull policy: {}", id, image, pull);
@@ -167,9 +171,6 @@ public class DockerService extends RService implements AutoCloseable {
                 },
                 executor
         );
-        // Look for exact tag here, ignore configuration!
-        // We will only truly know the image after the execution, but need to return something right away.
-        String imageTagOrId = listEnvironments(image).findFirst().map(DockerEnvironmentDTO::getImageId).orElse(image);
         return new DockerOverseer(id, client, started, runtimeTimeOutSec, stdout, init, updateInterval, sendCallback, imageTagOrId, killTimeoutSec);
     }
 

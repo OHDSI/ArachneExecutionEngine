@@ -120,6 +120,8 @@ The equivalent engine environment variable is `SPRING_SSL_BUNDLE_PEM_CALLBACKS_T
 
 Synchronous responses and both callback formats use the same job-relative files. Comma-separated `resultExclusions` accept literal paths and Ant-style globs. Filtering also applies to the entries of ZIP result files. Hidden paths, JARs, `renv` directories, and filesystem links are omitted. Multipart files keep their basename and ZIP delivery preserves relative paths.
 
+By default, the engine deletes each job workspace under `analysis.dir` after the synchronous download finishes or the client disconnects, after callback delivery finishes, or when a staged submission is rejected. Set `submission.cleanupResults=false` to retain these workspaces for inspection. Temporary response files and incomplete uploads are always removed.
+
 The engine stages a private copy of the selected files for delivery. Allow space for this copy in the JVM temporary directory. The analysis filesystem must provide Java secure directory streams (available with the default Linux and macOS providers). Result collection reports an error on providers without this capability, including native Windows.
 
 ### Verifying the configuration

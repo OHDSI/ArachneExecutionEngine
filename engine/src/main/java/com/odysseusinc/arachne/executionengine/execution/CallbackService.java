@@ -30,10 +30,8 @@ import com.odysseusinc.arachne.executionengine.config.properties.CallbackDestina
 import com.odysseusinc.arachne.executionengine.util.ResultFiles;
 import com.odysseusinc.arachne.executionengine.util.AutoCloseWrapper;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.io.FileUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -57,8 +55,6 @@ import java.util.List;
 @Slf4j
 @Service
 public class CallbackService {
-    @Value("${submission.cleanupResults}")
-    private boolean cleanupResults;
     @Autowired
     @Qualifier("nodeRestTemplate")
     private RestTemplate nodeRestTemplate;
@@ -122,25 +118,13 @@ public class CallbackService {
     public AutoCloseWrapper<List<FileSystemResource>> packResults(
             AnalysisRequestDTO analysis, File resultDir, Boolean compressedResult, Long chunkSize
     ) throws IOException {
-        ResultFiles snapshot = null;
+        ResultFiles snapshot = ResultFiles.collect(resultDir.toPath(), analysis.getResultExclusions());
         try {
-            snapshot = ResultFiles.collect(resultDir.toPath(), analysis.getResultExclusions());
             List<File> files = compressedResult
                     ? snapshot.compress(analysis.getId() + "_result.zip", chunkSize) : snapshot.files();
-            ResultFiles prepared = snapshot;
-            return AutoCloseWrapper.of(files.stream().map(FileSystemResource::new).toList(), () -> {
-                prepared.close();
-                if (cleanupResults) {
-                    FileUtils.deleteQuietly(resultDir);
-                }
-            });
+            return AutoCloseWrapper.of(files.stream().map(FileSystemResource::new).toList(), snapshot::close);
         } catch (IOException | RuntimeException e) {
-            if (snapshot != null) {
-                snapshot.close();
-            }
-            if (cleanupResults) {
-                FileUtils.deleteQuietly(resultDir);
-            }
+            snapshot.close();
             throw e;
         }
     }

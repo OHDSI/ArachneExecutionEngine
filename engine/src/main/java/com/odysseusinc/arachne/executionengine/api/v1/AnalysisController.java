@@ -184,7 +184,7 @@ public class AnalysisController {
         validateAuthentication(analysisRequest);
         Long id = analysisRequest.getId();
         log.info("Started processing request for synchronous analysis ID = {}", id);
-        final File analysisDir = AnalisysUtils.extractFiles(files, analysisParentDir, false);
+        final File analysisDir = synchronousResults.stage(files, analysisParentDir);
         log.info("Extracted files for synchronous analysis ID = {}", id);
 
         PrintWriter stdout = new PrintWriter(Files.newBufferedWriter(synchronousResults.stdout()));
@@ -200,7 +200,7 @@ public class AnalysisController {
         MultiValueMap<String, Object> parts = new LinkedMultiValueMap<>();
         HttpHeaders fileHeaders = new HttpHeaders();
         fileHeaders.setContentType(MediaType.APPLICATION_OCTET_STREAM);
-        for (File file : synchronousResults.collect(analysisDir.toPath(), analysisRequest.getResultExclusions())) {
+        for (File file : synchronousResults.collect(analysisRequest.getResultExclusions())) {
             parts.add("file", new HttpEntity<>(new FileSystemResource(file), fileHeaders));
         }
         HttpHeaders stdoutHeaders = new HttpHeaders();
