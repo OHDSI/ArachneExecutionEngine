@@ -1,7 +1,6 @@
 package com.odysseusinc.arachne.executionengine.config;
 
 import com.odysseusinc.arachne.executionengine.config.properties.CallbackRetryProperties;
-import com.odysseusinc.arachne.executionengine.service.LoggingRetryListener;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -30,7 +29,6 @@ public class CallbackRetryConfig {
                 .exponentialBackoff(backoffPolicyProperties.getInitialIntervalMs(),
                         backoffPolicyProperties.getMultiplier(),
                         backoffPolicyProperties.getMaxIntervalMs())
-                .withListener(new LoggingRetryListener())
                 .retryOn(RestClientException.class)
                 .traversingCauses();
         return builder.build();

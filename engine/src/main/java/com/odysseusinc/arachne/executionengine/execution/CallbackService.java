@@ -26,6 +26,7 @@ import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisExecut
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisRequestDTO;
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisResultDTO;
 import com.odysseusinc.arachne.executionengine.aspect.FileDescriptorCount;
+import com.odysseusinc.arachne.executionengine.config.CallbackHttpLogging;
 import com.odysseusinc.arachne.executionengine.config.properties.CallbackDestinations;
 import com.odysseusinc.arachne.executionengine.util.ResultFiles;
 import com.odysseusinc.arachne.executionengine.util.AutoCloseWrapper;
@@ -44,6 +45,7 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.client.RestTemplate;
 
 import java.io.File;
@@ -101,11 +103,20 @@ public class CallbackService {
     }
 
     private ResponseEntity<String> post(URI uri, HttpEntity<?> entity) {
-        var response = nodeRestTemplate.exchange(uri, HttpMethod.POST, entity, String.class);
+        var response = CallbackHttpLogging.withoutTransportLogs(() ->
+                nodeRestTemplate.exchange(uri, HttpMethod.POST, entity, String.class));
         if (!response.getStatusCode().is2xxSuccessful()) {
-            throw new RestClientException("Callback returned HTTP " + response.getStatusCode().value());
+            throw new RestClientResponseException("Unsuccessful callback", response.getStatusCode(),
+                    "", null, null, null);
         }
         return response;
+    }
+
+    private static String failureReason(Throwable failure) {
+        if (failure instanceof RestClientResponseException response) {
+            return "HTTP " + response.getStatusCode().value();
+        }
+        return failure.getClass().getSimpleName();
     }
 
     @Async
@@ -119,7 +130,7 @@ public class CallbackService {
         try {
             post(url, entity);
         } catch (RestClientException ex) {
-            log.error("Execution [{}] status callback failed ({})", id, ex.getClass().getSimpleName());
+            log.error("Execution [{}] status callback failed ({})", id, failureReason(ex));
         }
     }
 
@@ -145,16 +156,18 @@ public class CallbackService {
                 ctx -> {
                     Throwable t = ctx.getLastThrowable();
                     if (t == null) {
-                        log.warn("Execution [{}] send result: {} - {}", id, result.getStage(), result.getError());
+                        log.info("Execution [{}] sending result", id);
                     } else {
-                        log.info("Execution [{}] retry send result after error: {}", id, t.getMessage());
+                        log.info("Execution [{}] retrying result callback (attempt {}, previous failure: {})",
+                                id, ctx.getRetryCount() + 1, failureReason(t));
                     }
                     ResponseEntity<String> sent = executeSend(result, files, destination);
                     log.info("Execution [{}] result status sent, response HTTP {}", id, sent.getStatusCode());
                     return sent;
                 },
                 ctx -> {
-                    log.error("Execution [{}] failed to send results: {}", id, ctx.getLastThrowable().getMessage());
+                    log.error("Execution [{}] result callback failed after {} attempt(s) ({})",
+                            id, ctx.getRetryCount(), failureReason(ctx.getLastThrowable()));
                     return null;
                 }
         );
