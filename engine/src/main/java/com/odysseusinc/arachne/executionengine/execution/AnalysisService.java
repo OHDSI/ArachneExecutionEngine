@@ -37,6 +37,7 @@ import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.Stage;
 import com.odysseusinc.arachne.executionengine.aspect.FileDescriptorCount;
 import com.odysseusinc.arachne.executionengine.auth.AuthEffects;
 import com.odysseusinc.arachne.executionengine.auth.CredentialsProvider;
+import com.odysseusinc.arachne.executionengine.config.properties.ResultLimits;
 import com.odysseusinc.arachne.executionengine.execution.r.RRuntime;
 import com.odysseusinc.arachne.executionengine.service.CdmMetadataService;
 import com.odysseusinc.arachne.executionengine.util.AutoCloseWrapper;
@@ -51,6 +52,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.io.File;
 import java.nio.file.Path;
@@ -94,6 +96,8 @@ public class AnalysisService {
     private DriverLocations drivers;
     @Autowired
     private RRuntime rRuntime;
+    @Autowired
+    private ResultLimits resultLimits;
 
 
     @Value("${submission.update.interval}")
@@ -132,7 +136,8 @@ public class AnalysisService {
             try {
                 ContainerSupport.patchUrl(analysis.getDataSource());
             } catch (ExecutionInitException e) {
-                return new FailedOverseer(Instant.now(), e.getMessage(), AnalysisRequestTypeDTO.R, e.getCause());
+                return new FailedOverseer(Instant.now(), RetainedStdout.limit(e.getMessage(), resultLimits.maxStdoutChars()),
+                        AnalysisRequestTypeDTO.R, e.getCause());
             }
             DataSourceUnsecuredDTO dataSource = analysis.getDataSource();
             Path path = analysisDir.toPath();
@@ -251,9 +256,13 @@ public class AnalysisService {
                                 Long chunkSize, AnalysisResultDTO result) {
         String url = analysis.getResultCallback();
         String password = analysis.getCallbackPassword();
-        try (AutoCloseWrapper<List<FileSystemResource>> results = callbackService.packResults(analysis, analysisDir, compressedResult, chunkSize)) {
+        try (AutoCloseWrapper<List<FileSystemResource>> results = callbackService.packResults(
+                analysis, analysisDir, compressedResult, chunkSize, result.getStdout())) {
             callbackService.sendResults(result, results.getValue(), url, password);
         } catch (IOException | RuntimeException exception) {
+            if (exception instanceof ResponseStatusException) {
+                result.setStdout(null);
+            }
             result.setError("Error processing result files: " + exception.getMessage());
             result.setStatus(AnalysisResultStatusDTO.FAILED);
             callbackService.sendResults(result, null, url, password);
@@ -270,6 +279,7 @@ public class AnalysisService {
         result.setId(id);
         result.setRequested(requested);
         strategy.accept(result);
+        result.setStdout(RetainedStdout.limit(result.getStdout(), resultLimits.maxStdoutChars()));
         result.setStatus((Stage.COMPLETED.equals(result.getStage()) && result.getError() == null) ? AnalysisResultStatusDTO.EXECUTED : AnalysisResultStatusDTO.FAILED);
         return result;
     }

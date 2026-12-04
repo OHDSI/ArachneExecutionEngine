@@ -12,6 +12,7 @@ import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisReques
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.ExecutionOutcome;
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.Stage;
 import com.odysseusinc.arachne.executionengine.execution.AbstractOverseer;
+import com.odysseusinc.arachne.executionengine.execution.RetainedStdout;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
@@ -35,10 +36,6 @@ public class DockerOverseer extends AbstractOverseer {
     }};
     private final CompletableFuture<String> init;
 
-    /**
-     * Last position in stdout that was submitted to callback.
-     */
-    private int pos;
     private final DockerClient client;
     // True only when Docker confirmed the stop. A failed request can be retried.
     private record StopAttempt(String timeoutError, CompletableFuture<Boolean> confirmed) { }
@@ -51,11 +48,10 @@ public class DockerOverseer extends AbstractOverseer {
     }
 
     public DockerOverseer(
-            long id, DockerClient client, Instant started, int timeoutSec, StringBuffer stdout, CompletableFuture<String> init,
+            long id, DockerClient client, Instant started, int timeoutSec, RetainedStdout stdout, CompletableFuture<String> init,
             int updateInterval, BiConsumer<String, String> callback, String image, int killTimeoutSec
     ) {
         super(id, callback, started, image, killTimeoutSec, stdout, new CompletableFuture<>());
-        pos = stdout.length();
         this.client = client;
         this.init = init;
 
@@ -203,7 +199,7 @@ public class DockerOverseer extends AbstractOverseer {
         }, Thread::startVirtualThread);
     }
 
-    private static ResultCallback.Adapter<Frame> logAdapter(long id, StringBuffer stdout) {
+    private static ResultCallback.Adapter<Frame> logAdapter(long id, RetainedStdout stdout) {
         return new ResultCallback.Adapter<>() {
             @Override
             public void onNext(Frame item) {
@@ -230,14 +226,9 @@ public class DockerOverseer extends AbstractOverseer {
     }
 
     private void writeLogs() {
-        String delta;
-        synchronized (stdout) {
-            int length = stdout.length();
-            if (length == pos) {
-                return;
-            }
-            delta = stdout.substring(pos, length);
-            pos = length;
+        String delta = stdout.drainDelta();
+        if (delta.isEmpty()) {
+            return;
         }
         try {
             callback.accept(Stage.EXECUTE, delta);

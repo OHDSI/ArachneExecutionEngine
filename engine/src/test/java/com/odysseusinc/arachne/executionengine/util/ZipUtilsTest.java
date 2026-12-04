@@ -10,10 +10,15 @@ import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.util.unit.DataSize;
+import com.odysseusinc.arachne.executionengine.config.properties.ResultLimits;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class ZipUtilsTest {
+    private final ResultLimits limits = new ResultLimits(DataSize.ofMegabytes(1), 2, 1024);
+    private final ResultSnapshots snapshots = new ResultSnapshots(limits);
+
     @TempDir
     Path temp;
 
@@ -40,7 +45,7 @@ class ZipUtilsTest {
         Files.createFile(results.resolve("renv/package"));
         Files.createFile(results.resolve(".private"));
 
-        try (ResultFiles snapshot = ResultFiles.collect(results, " exclude.txt , sub/omit.csv , **/*.tmp ")) {
+        try (ResultFiles snapshot = snapshots.collect(results, " exclude.txt , sub/omit.csv , **/*.tmp ", 0)) {
             assertThat(snapshot.files()).extracting(java.io.File::getName)
                     .containsExactlyInAnyOrder("exclude.txt", "keep.csv", "inner.zip");
             try (var original = new java.util.zip.ZipFile(inner.toFile())) {

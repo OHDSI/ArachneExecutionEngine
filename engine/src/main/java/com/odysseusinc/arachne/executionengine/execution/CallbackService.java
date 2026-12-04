@@ -29,6 +29,7 @@ import com.odysseusinc.arachne.executionengine.aspect.FileDescriptorCount;
 import com.odysseusinc.arachne.executionengine.config.properties.CallbackDestinations;
 import com.odysseusinc.arachne.executionengine.util.ResultFiles;
 import com.odysseusinc.arachne.executionengine.util.AutoCloseWrapper;
+import com.odysseusinc.arachne.executionengine.util.ResultSnapshots;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -48,6 +49,7 @@ import org.springframework.web.client.RestTemplate;
 import java.io.File;
 import java.io.IOException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
@@ -55,6 +57,12 @@ import java.util.List;
 @Slf4j
 @Service
 public class CallbackService {
+    private final ResultSnapshots snapshots;
+
+    public CallbackService(ResultSnapshots snapshots) {
+        this.snapshots = snapshots;
+    }
+
     @Autowired
     @Qualifier("nodeRestTemplate")
     private RestTemplate nodeRestTemplate;
@@ -116,14 +124,15 @@ public class CallbackService {
     }
 
     public AutoCloseWrapper<List<FileSystemResource>> packResults(
-            AnalysisRequestDTO analysis, File resultDir, Boolean compressedResult, Long chunkSize
+            AnalysisRequestDTO analysis, File resultDir, Boolean compressedResult, Long chunkSize, String stdout
     ) throws IOException {
-        ResultFiles snapshot = ResultFiles.collect(resultDir.toPath(), analysis.getResultExclusions());
+        int stdoutBytes = stdout == null ? 0 : stdout.getBytes(StandardCharsets.UTF_8).length;
+        ResultFiles snapshot = snapshots.collect(resultDir.toPath(), analysis.getResultExclusions(), stdoutBytes);
         try {
             List<File> files = compressedResult
                     ? snapshot.compress(analysis.getId() + "_result.zip", chunkSize) : snapshot.files();
             return AutoCloseWrapper.of(files.stream().map(FileSystemResource::new).toList(), snapshot::close);
-        } catch (IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException | Error e) {
             snapshot.close();
             throw e;
         }

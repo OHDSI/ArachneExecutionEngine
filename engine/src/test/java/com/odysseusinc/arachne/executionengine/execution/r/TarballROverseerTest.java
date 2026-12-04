@@ -2,6 +2,7 @@ package com.odysseusinc.arachne.executionengine.execution.r;
 
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.ExecutionOutcome;
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.Stage;
+import com.odysseusinc.arachne.executionengine.execution.RetainedStdout;
 import java.io.InputStream;
 import java.time.Instant;
 import java.util.concurrent.CountDownLatch;
@@ -18,7 +19,7 @@ class TarballROverseerTest {
     private TarballROverseer start(int updateInterval) {
         when(process.getInputStream()).thenReturn(InputStream.nullInputStream());
         return new TarballROverseer(1L, process, 60, (stage, log) -> {}, updateInterval,
-                Instant.now(), "test", 1);
+                Instant.now(), "test", 1, new RetainedStdout(65536));
     }
 
     @Test

@@ -22,6 +22,7 @@
 
 package com.odysseusinc.arachne.executionengine.execution.sql;
 
+import com.odysseusinc.arachne.executionengine.config.properties.ResultLimits;
 import com.odysseusinc.arachne.commons.types.DBMSType;
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisRequestTypeDTO;
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisSyncRequestDTO;
@@ -32,6 +33,7 @@ import com.odysseusinc.arachne.executionengine.auth.AuthEffects;
 import com.odysseusinc.arachne.executionengine.execution.AbstractOverseer;
 import com.odysseusinc.arachne.executionengine.execution.ExecutionService;
 import com.odysseusinc.arachne.executionengine.execution.Overseer;
+import com.odysseusinc.arachne.executionengine.execution.RetainedStdout;
 import com.odysseusinc.arachne.executionengine.util.AnalisysUtils;
 import com.odysseusinc.arachne.executionengine.util.SQLUtils;
 import lombok.Getter;
@@ -80,6 +82,9 @@ public class SQLService implements ExecutionService {
     @Qualifier("analysisTaskExecutor")
     private ThreadPoolTaskExecutor taskExecutor;
 
+    @Autowired
+    private ResultLimits resultLimits;
+
     @Value("${csv.separator}")
     private char csvSeparator;
 
@@ -93,7 +98,7 @@ public class SQLService implements ExecutionService {
         Instant started = Instant.now();
         Long id = analysis.getId();
         DataSourceUnsecuredDTO dataSource = analysis.getDataSource();
-        StringBuffer stdout = new StringBuffer();
+        RetainedStdout stdout = new RetainedStdout(resultLimits.maxStdoutChars());
         CompletableFuture<ExecutionOutcome> future = CompletableFuture.supplyAsync(
                 () -> execute(dir, callback, dataSource, id, stdout), taskExecutor
         );
@@ -101,7 +106,7 @@ public class SQLService implements ExecutionService {
         return new SqlOverseer(id, started, stdout, future);
     }
 
-    private ExecutionOutcome execute(File dir, BiConsumer<String, String> callback, DataSourceUnsecuredDTO dataSource, Long id, StringBuffer stdout) {
+    private ExecutionOutcome execute(File dir, BiConsumer<String, String> callback, DataSourceUnsecuredDTO dataSource, Long id, RetainedStdout stdout) {
         try (Connection conn = SQLUtils.getConnectionWithAutoCommit(dataSource)) {
             if (dataSource.getType() == DBMSType.SNOWFLAKE) {
                 try (Statement setup = conn.createStatement()) {
@@ -146,7 +151,7 @@ public class SQLService implements ExecutionService {
         }
     }
 
-    private ExecutionOutcome error(Long id, BiConsumer<String, String> callback, Exception e, StringBuffer stdout, String pretext) {
+    private ExecutionOutcome error(Long id, BiConsumer<String, String> callback, Exception e, RetainedStdout stdout, String pretext) {
         String error = e.getMessage();
         log.error("Execution [{}] FAILED: {}", id, error);
         if (log.isDebugEnabled()) {
@@ -241,16 +246,8 @@ public class SQLService implements ExecutionService {
 
     @Getter
     public static class SqlOverseer extends AbstractOverseer {
-        private final StringBuffer stdout;
-
-        public SqlOverseer(long id, Instant started, StringBuffer stdout, CompletableFuture<ExecutionOutcome> result) {
-            super(id, (stage, out) -> {}, started, null, 0, new StringBuffer(), result);
-            this.stdout = stdout;
-        }
-
-        @Override
-        public String getStdout() {
-            return stdout.toString();
+        public SqlOverseer(long id, Instant started, RetainedStdout stdout, CompletableFuture<ExecutionOutcome> result) {
+            super(id, (stage, out) -> {}, started, null, 0, stdout, result);
         }
 
         @Override

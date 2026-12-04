@@ -19,6 +19,7 @@ import com.odysseusinc.arachne.execution_engine_common.descriptor.dto.DockerEnvi
 import com.odysseusinc.arachne.executionengine.config.properties.DockerConnectionProperties;
 import com.odysseusinc.arachne.executionengine.config.properties.DockerRegistryProperties;
 import com.odysseusinc.arachne.executionengine.execution.Overseer;
+import com.odysseusinc.arachne.executionengine.execution.RetainedStdout;
 import com.odysseusinc.arachne.executionengine.util.Streams;
 import jakarta.annotation.PostConstruct;
 import lombok.Getter;
@@ -125,11 +126,14 @@ public class DockerService extends RService implements AutoCloseable {
         Long id = analysis.getId();
         String image = Optional.ofNullable(analysis.getDockerImage()).orElse(defaultImage);
 
-        StringBuffer stdout = new StringBuffer();
+        RetainedStdout stdout = new RetainedStdout(resultLimits.maxStdoutChars());
         String script = WORKDIR + "/" + analysis.getExecutableFileName();
         BiConsumer<String, String> callback = (stage, out) -> {
             stdout.append(out);
-            sendCallback.accept(stage, out);
+            String delta = stdout.drainDelta();
+            if (!delta.isEmpty()) {
+                sendCallback.accept(stage, delta);
+            }
         };
 
         // Look for exact tag here, ignore configuration!
@@ -188,7 +192,7 @@ public class DockerService extends RService implements AutoCloseable {
         }
     }
 
-    private void pullImage(BiConsumer<String, String> callback, Long id, String image, StringBuffer stdout, DockerClient client) {
+    private void pullImage(BiConsumer<String, String> callback, Long id, String image, RetainedStdout stdout, DockerClient client) {
         try {
             callback.accept(Stage.INITIALIZE, "Pulling image [" + image + "]\r\n");
             client.pullImageCmd(image).exec(new PullImageResultCallback() {
@@ -198,7 +202,7 @@ public class DockerService extends RService implements AutoCloseable {
                     ProgressDetail progress = item.getProgressDetail();
                     if (progress != null) {
                         log.info("Downloading [{}]: {} / {}", image, progress.getCurrent(), progress.getTotal());
-                        stdout.append(" -> ").append(progress.getCurrent());
+                        stdout.append(" -> ").append(String.valueOf(progress.getCurrent()));
                     }
                 }
 

@@ -26,6 +26,7 @@ import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisSyncRe
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.ExecutionOutcome;
 import com.odysseusinc.arachne.executionengine.config.runtimeservice.RIsolatedRuntimeProperties;
 import com.odysseusinc.arachne.executionengine.execution.Overseer;
+import com.odysseusinc.arachne.executionengine.execution.RetainedStdout;
 import com.odysseusinc.arachne.executionengine.model.descriptor.Descriptor;
 import com.odysseusinc.arachne.executionengine.model.descriptor.DescriptorBundle;
 import com.odysseusinc.arachne.executionengine.model.descriptor.ExecutionRuntime;
@@ -109,7 +110,7 @@ public class TarballRService extends RService {
             Process process = startLauncher(pb, workerEnvironment);
             String descriptorId = descriptorBundle.getDescriptor().getId();
             return new TarballROverseer(
-                    id, process, runtimeTimeOutSec, callback, updateInterval, started, descriptorId, killTimeoutSec
+                    id, process, runtimeTimeOutSec, callback, updateInterval, started, descriptorId, killTimeoutSec, new RetainedStdout(resultLimits.maxStdoutChars())
             ).whenComplete((outcome, throwable) -> {
                 if (!externalJail) {
                     FileUtils.deleteQuietly(runFile);

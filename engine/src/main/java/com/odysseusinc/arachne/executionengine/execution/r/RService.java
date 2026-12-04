@@ -5,6 +5,7 @@ import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisSyncRe
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.DataSourceUnsecuredDTO;
 import com.odysseusinc.arachne.executionengine.auth.AuthEffects;
 import com.odysseusinc.arachne.executionengine.auth.AuthEffects.AddEnvironmentVariables;
+import com.odysseusinc.arachne.executionengine.config.properties.ResultLimits;
 import com.odysseusinc.arachne.executionengine.execution.DriverLocations;
 import com.odysseusinc.arachne.executionengine.execution.Overseer;
 import com.odysseusinc.arachne.executionengine.util.SQLUtils;
@@ -46,6 +47,9 @@ public abstract class RService {
     private static final String RUNTIME_ENV_LC_ALL_KEY = "LC_ALL";
     private static final String RUNTIME_ENV_LC_ALL_VALUE = "en_US.UTF-8";
     private static final String RUNTIME_ENV_DRIVER_PATH = "JDBC_DRIVER_PATH";
+    @Autowired
+    protected ResultLimits resultLimits;
+
     @Value("${runtime.killTimeoutSec:30}")
     protected int killTimeoutSec;
     @Value("${runtime.timeOutSec}")
