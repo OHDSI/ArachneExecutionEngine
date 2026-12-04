@@ -229,8 +229,11 @@ public class AnalysisService {
         try {
             submitted = analyze(analysis, analysisDir, attachCdmMetadata, callback, submissionUpdateInterval);
         } catch (Throwable e) {
-            log.error("Execution [{}] init failed", analysis.getId(), e);
             workspaceCleanup.release(analysisDir);
+            if (e instanceof ResponseStatusException rejection) {
+                throw rejection;
+            }
+            log.error("Execution [{}] init failed", analysis.getId(), e);
             return new AnalysisRequestStatusDTO(analysis.getId(), NOT_RECOGNIZED, null);
         }
         if (submitted.isEmpty()) {

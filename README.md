@@ -29,6 +29,8 @@ See the instructuction to deploy the application in combination with [ARACHNE Da
 
 Compressed analysis submissions (`POST /api/v1/analyze` with `arachne-compressed: true`) share one extraction budget across all ZIP parts. `submission.archive.max-expanded-size` defaults to `1GB` (1 GiB) and `submission.archive.max-entries` to `10000`, including directory entries. Set these positive limits to fit the execution volume and expected study size. An over-limit request receives HTTP 413 before job admission, and the engine removes its staged and partially extracted files.
 
+When the tarball runtime searches for a descriptor, it applies the same two configured limits in a separate pass across all ZIPs in the staged job. All entries count, including directories, skipped files and bytes after a parsed lockfile. The lookup reads one archive level and checks direct entries for `renv.lock`. A limit violation returns HTTP 413 before the R launcher starts.
+
 For Docker-hosted R, `runtime.timeOutSec` starts when the container starts. At the deadline the engine requests a stop and waits for Docker to confirm termination. The job reports an `EXECUTE` error with the timeout duration. Explicit cancellation still reports `ABORTED`.
 
 `runtime.local=true` runs all R submissions with the host's `Rscript`, including submissions that specify a Docker image or tarball descriptor. Put `Rscript` on the engine process's `PATH` and configure a writable `analysis.dir`. Local mode requires no Docker daemon, `analysis.mount`, or runtime archive. The default is `false`.
