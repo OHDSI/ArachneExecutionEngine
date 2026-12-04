@@ -31,15 +31,14 @@ import com.odysseusinc.arachne.executionengine.config.properties.UploadArchiveLi
 import com.odysseusinc.arachne.executionengine.execution.AnalysisService;
 import com.odysseusinc.arachne.executionengine.execution.CallbackService;
 import com.odysseusinc.arachne.executionengine.util.AnalisysUtils;
-import com.odysseusinc.arachne.executionengine.util.ResultFiles;
 import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiOperation;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.io.InputStreamResource;
-import org.springframework.core.io.Resource;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -63,9 +62,9 @@ import org.springframework.web.multipart.MultipartFile;
 
 import javax.validation.Valid;
 import java.io.File;
-import java.io.FileInputStream;
+import java.io.PrintWriter;
 import java.io.IOException;
-import java.io.InputStream;
+import java.nio.file.Files;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BiConsumer;
@@ -92,15 +91,18 @@ public class AnalysisController {
     private final ThreadPoolTaskExecutor threadPoolExecutor;
 
     private final UploadArchiveLimits archiveLimits;
+    private final SynchronousResultFiles synchronousResults;
 
     @Value("${analysis.dir:/etc/executions}")
     private String analysisParentDir;
 
     @Autowired
     public AnalysisController(AnalysisService analysisService, CallbackService callbackService,
-                              ThreadPoolTaskExecutor threadPoolExecutor, UploadArchiveLimits archiveLimits) {
+                              ThreadPoolTaskExecutor threadPoolExecutor, UploadArchiveLimits archiveLimits,
+                              SynchronousResultFiles synchronousResults) {
 
         this.archiveLimits = archiveLimits;
+        this.synchronousResults = synchronousResults;
         this.analysisService = analysisService;
         this.callbackService = callbackService;
         this.threadPoolExecutor = threadPoolExecutor;
@@ -185,51 +187,47 @@ public class AnalysisController {
         final File analysisDir = AnalisysUtils.extractFiles(files, analysisParentDir, false);
         log.info("Extracted files for synchronous analysis ID = {}", id);
 
-        StringBuilder stdoutBuilder = new StringBuilder();
-        BiConsumer<String, String> callback = (stage, stdoutDiff) -> stdoutBuilder.append(stdoutDiff).append("\r\n");
-
-        long startTime = System.currentTimeMillis();
-
+        PrintWriter stdout = new PrintWriter(Files.newBufferedWriter(synchronousResults.stdout()));
         AnalysisRequestStatusDTO status;
+        try (stdout) {
+            // Callbacks can run on a worker thread. Capture the writer on the request thread.
+            status = executeSync(analysisRequest, analysisDir, (stage, delta) -> stdout.printf("%s\r\n", delta));
+        }
+        if (stdout.checkError()) {
+            throw new IOException("Unable to write the synchronous stdout part");
+        }
+
+        MultiValueMap<String, Object> parts = new LinkedMultiValueMap<>();
+        HttpHeaders fileHeaders = new HttpHeaders();
+        fileHeaders.setContentType(MediaType.APPLICATION_OCTET_STREAM);
+        for (File file : synchronousResults.collect(analysisDir.toPath(), analysisRequest.getResultExclusions())) {
+            parts.add("file", new HttpEntity<>(new FileSystemResource(file), fileHeaders));
+        }
+        HttpHeaders stdoutHeaders = new HttpHeaders();
+        stdoutHeaders.setContentType(MediaType.APPLICATION_OCTET_STREAM);
+        stdoutHeaders.setContentDisposition(ContentDisposition.formData().name("stdout").filename("stdout.txt").build());
+        parts.add("stdout", new HttpEntity<>(new FileSystemResource(synchronousResults.stdout()), stdoutHeaders));
+        HttpHeaders jsonHeaders = new HttpHeaders();
+        jsonHeaders.setContentType(MediaType.APPLICATION_JSON);
+        parts.add("status", new HttpEntity<>(status, jsonHeaders));
+        return ResponseEntity.ok(parts);
+    }
+
+    private AnalysisRequestStatusDTO executeSync(AnalysisSyncRequestDTO request, File directory,
+                                                  BiConsumer<String, String> callback) {
+        long startTime = System.currentTimeMillis();
+        Long id = request.getId();
         try {
-            status = analysisService.analyze(analysisRequest, analysisDir, false, callback, 100).map(overseer -> {
+            return analysisService.analyze(request, directory, false, callback, 100).map(overseer -> {
                 overseer.getResult().join();
                 long elapsedTime = System.currentTimeMillis() - startTime;
                 log.info("Execution of synchronous analysis ID = {} took: {} sec", id, elapsedTime / 1000);
                 return new AnalysisRequestStatusDTO(id, overseer.getType(), overseer.getEnvironment());
-            }).orElseGet(() ->
-                    new AnalysisRequestStatusDTO(id, NOT_RECOGNIZED, null)
-            );
-
+            }).orElseGet(() -> new AnalysisRequestStatusDTO(id, NOT_RECOGNIZED, null));
         } catch (Throwable e) {
             log.info("Execution [{}] init failed: ", id, e);
-            status = new AnalysisRequestStatusDTO(id, NOT_RECOGNIZED, ExceptionUtils.getStackTrace(e));
+            return new AnalysisRequestStatusDTO(id, NOT_RECOGNIZED, ExceptionUtils.getStackTrace(e));
         }
-        return results(analysisDir, analysisRequest.getResultExclusions(), stdoutBuilder, status);
-
-    }
-
-    private ResponseEntity<MultiValueMap<String, Object>> results(
-            File analysisDir, String exclusions, StringBuilder stdoutBuilder, AnalysisRequestStatusDTO status
-    ) throws IOException {
-        final MultiValueMap<String, Object> results = new LinkedMultiValueMap<>();
-
-        // Encode and attach result files
-        try (ResultFiles snapshot = ResultFiles.collect(analysisDir.toPath(), exclusions)) {
-            for (File file : snapshot.files()) {
-                try (InputStream input = new FileInputStream(file)) {
-                    MultipartFile part = new MockMultipartFile(file.getName(), file.getName(), null, input);
-                    results.add("file", encodeMultipartFile(part));
-                }
-            }
-        }
-
-        // Encode and attach stdout
-        results.add("stdout", encodeMultipartFile(new MockMultipartFile("stdout.txt", "stdout.txt", null, stdoutBuilder.toString().getBytes())));
-
-        // Encode and attach status DTO
-        results.add("status", encodeJsonObject(status));
-        return new ResponseEntity<>(results, HttpStatus.OK);
     }
 
     @ApiOperation(value = "Abort running analysis job")
@@ -266,65 +264,4 @@ public class AnalysisController {
         result.append("Task completed: ").append(threadPoolExecutor.getThreadPoolExecutor().getCompletedTaskCount()).append("\n");
         return result.toString();
     }
-    
-    /**
-     * Wraps a single {@link MultipartFile} into a {@link HttpEntity} and sets the
-     * {@code Content-type} header to {@code application/octet-stream}
-     *
-     * @param file
-     * @return
-     */
-    private HttpEntity<Resource> encodeMultipartFile(MultipartFile file) throws IOException {
-        HttpHeaders filePartHeaders = new HttpHeaders();
-        filePartHeaders.setContentType(MediaType.APPLICATION_OCTET_STREAM);
-
-        Resource multipartFileResource = new MultipartFileResource(file.getOriginalFilename(), file.getSize(), file.getInputStream());
-        return new HttpEntity<>(multipartFileResource, filePartHeaders);
-    }
-    
-    /**
-     * Wraps an object into a {@link HttpEntity} and sets the {@code Content-type} header to
-     * {@code application/json}
-     *
-     * @param o
-     * @return
-     */
-    private HttpEntity<?> encodeJsonObject(Object o) {
-        HttpHeaders jsonPartHeaders = new HttpHeaders();
-        jsonPartHeaders.setContentType(MediaType.APPLICATION_JSON);
-        return new HttpEntity<>(o, jsonPartHeaders);
-    }
-    
-    /**
-     * Dummy resource class. Wraps file content and its original name.
-     */
-    static class MultipartFileResource extends InputStreamResource {
-
-        private final String filename;
-        private final long size;
-
-        public MultipartFileResource(String filename, long size, InputStream inputStream) {
-            super(inputStream);
-            this.size = size;
-            this.filename = filename;
-        }
-
-        @Override
-        public String getFilename() {
-            return this.filename;
-        }
-
-        @Override
-        public InputStream getInputStream() throws IOException, IllegalStateException {
-            return super.getInputStream();
-        }
-
-        @Override
-        public long contentLength() throws IOException {
-            return size;
-        }
-
-    }
-
-
 }
