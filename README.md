@@ -35,6 +35,20 @@ For Docker-hosted R, `runtime.timeOutSec` starts when the container starts. At t
 
 `docker.enable` - outdated option. This is only kept for backward compatibility with implementations that don't support dynamic mode detection. 
 
+### Connecting to a remote Docker daemon
+
+For a daemon configured with mutual TLS, mount the client certificate directory read-only into the engine and configure the daemon endpoint and certificate path:
+
+```yaml
+docker:
+  host: tcp://docker.internal:2376
+  cert-path: /run/secrets/docker-client
+```
+
+The directory must contain the trusted daemon CA (`ca.pem`), client certificate (`cert.pem`), and client private key (`key.pem`). Use a hostname covered by the daemon certificate. The engine enables TLS verification when `docker.cert-path` (also accepted as `docker.certPath`) is set. The daemon must be able to bind-mount each job directory at `analysis.mount` and see the same files the engine stages under `analysis.dir`.
+
+You can also configure docker-java with `DOCKER_HOST`, `DOCKER_TLS_VERIFY=1`, and `DOCKER_CERT_PATH`. For the local Unix socket, keep the existing socket mount and omit the TLS settings.
+
 ### Tarball R launcher environment
 
 The host launcher starts with an engine-defined executable search path and locale. The engine sends the analysis ID, database connection and schema fields, and supported driver settings on stdin for the R worker. Request values never configure the host launcher. Docker and local R use their own runtime environments.
