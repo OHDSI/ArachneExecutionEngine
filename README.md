@@ -38,6 +38,8 @@ With `MISSING` or `NEVER`, an image already available on the daemon can run with
     `ALWAYS`  Always attempt to pull. If pull failed but image exists in local repository, proceed with that image.   
     `FORCE`   Always attempt to pull. If pull fails, analysis will fail as well, even if local image exists.  
 
+For a development engine, set `docker.image.allowed-pulls=*` in a properties file, or use `allowed-pulls: ["*"]` under `docker.image` in YAML. This lets submitters request pulls from any registry the daemon can reach and can grow its image cache. Only a standalone `*` has wildcard meaning. The pull policy still applies, so `NEVER` continues to require a local image. Keep exact references in environments that need operator approval for each download.
+
 `runtimeservice.dist.archive` - Default image to use for running executions
 
 Compressed analysis submissions (`POST /api/v1/analyze` with `arachne-compressed: true`) share one extraction budget across all ZIP parts. `submission.archive.max-expanded-size` defaults to `1GB` (1 GiB) and `submission.archive.max-entries` to `10000`, including directory entries. Set these positive limits to fit the execution volume and expected study size. An over-limit request receives HTTP 413 before job admission, and the engine removes its staged and partially extracted files.
