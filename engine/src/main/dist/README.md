@@ -9,7 +9,8 @@ sudo run_build.sh
 - -f Output archive filename
 - -h prints usage
 - -c CRAN Mirror URL
-- -j JDBC Connection String to verify PLP installation
+- -J Path to a file containing the optional PLP test JDBC connection string
+- -P Path to a file containing the optional GitHub personal access token for R package installation
 - -l Branch for R packages list in repo: https://github.com/odysseusinc/DockerEnv
 - -g Path to BigQuery drivers
 - -i Path to Impala drivers
@@ -20,32 +21,12 @@ sudo run_build.sh
 - -m Path to MS SQL drivers
 - -o Path to Oracle drivers
   
-## Adding GitHub Personal Access Token
+## Optional build credentials
 
-GitHub limits a number of requests sending from unauthorized host and you may meet
-this issue during building process.
-Fortunately GitHub allows to use personal access token and then limits would be not so strict.
+Supply each value in its own single-line file outside the build directory. Use owner-readable files or CI file secrets. Pass their paths to the wrapper, for example:
 
-With R you could use `usethis` to get and store PAT.
-1. Run `usethis::browse_github_token()`, this command opens your browser 
-and generates PAT. Just copy it.
-1. And then run `usethis::edit_r_environ()`
-1. This opens R environment settings placed at your home directory, 
-on Linix it should be `~/.Renviron`
-1. Add the following line with actual PAT value copied form github page:
-```
-GITHUB_PAT=<place here actual value of PAT>
+```sh
+sudo bash run_build.sh -P /run/secrets/github_pat -J /run/secrets/plp_jdbc
 ```
 
-Example of .Renviron file:
-```
-GITHUB_PAT=8c70fd8419398999c9ac5bacf3192882193cadf2
-```
-
-After that you may run build process and PAT would be automatically used
-to retrieve required libraries from github. 
-Don't concern about PAT privacy, it should not be included to the final distribution assembly.
-
-
-More detailed instructions how to add GitHub PAT
-can be found [here](https://happygitwithr.com/github-pat.html#step-by-step)
+Omit `-P` for public package installation and omit `-J` to skip the PLP database check. When migrating an existing build, move the GitHub token from the build user's `~/.Renviron` to the token file and replace the old inline `-j` argument with `-J FILE`. Credentialed R steps report the failing step and suppress child-process output because it can contain connection details.
