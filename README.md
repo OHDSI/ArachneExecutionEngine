@@ -63,6 +63,19 @@ The directory must contain the trusted daemon CA (`ca.pem`), client certificate 
 
 You can also configure docker-java with `DOCKER_HOST`, `DOCKER_TLS_VERIFY=1`, and `DOCKER_CERT_PATH`. For the local Unix socket, keep the existing socket mount and omit the TLS settings.
 
+### Docker R resource limits
+
+Each Docker-hosted R analysis runs with the following limits. Set them in the engine deployment to suit the largest study and the number of analyses that share the Docker host. The engine applies them when creating the container and checks the daemon's recorded settings before starting R.
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `docker.resources.cpus` | `1` | CPU capacity in cores, including fractions such as `0.5`. Docker throttles work above this rate. |
+| `docker.resources.memory` | `8GB` | Hard memory limit per container. Spring interprets `GB` as GiB. |
+| `docker.resources.swap` | `0B` | Additional swap beyond the memory limit. Zero disables container swap. |
+| `docker.resources.pids` | `512` | Maximum tasks in the container, including threads and child processes. |
+
+For example, `DOCKER_RESOURCES_MEMORY=16GB` and `DOCKER_RESOURCES_SWAP=2GB` request 16 GiB of RAM and a combined RAM and swap ceiling of 18 GiB. The Docker host must support the requested controls. A memory-limit kill ends the analysis with an execution error.
+
 ### Tarball R launcher environment
 
 The host launcher starts with an engine-defined executable search path and locale. The engine sends the analysis ID, database connection and schema fields, and supported driver settings on stdin for the R worker. Request values never configure the host launcher. Docker and local R use their own runtime environments.
