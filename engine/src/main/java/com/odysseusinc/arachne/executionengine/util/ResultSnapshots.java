@@ -12,14 +12,15 @@ import org.springframework.web.server.ResponseStatusException;
 @Component
 public final class ResultSnapshots {
     private final Semaphore slots;
-    private final long maxBytes;
+    private final ResultLimits limits;
 
     public ResultSnapshots(ResultLimits limits) {
         slots = new Semaphore(limits.maxConcurrentSnapshots());
-        maxBytes = limits.maxSize().toBytes();
+        this.limits = limits;
     }
 
     public ResultFiles collect(Path job, String exclusions, long stdoutBytes) throws IOException {
+        long maxBytes = limits.maxSize().toBytes();
         if (stdoutBytes > maxBytes) {
             throw sizeExceeded();
         }
@@ -27,7 +28,7 @@ public final class ResultSnapshots {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "All result snapshot slots are in use");
         }
         try {
-            return ResultFiles.collect(job, exclusions, maxBytes - stdoutBytes, slots::release);
+            return ResultFiles.collect(job, exclusions, maxBytes - stdoutBytes, limits, slots::release);
         } catch (IOException | RuntimeException | Error failure) {
             slots.release();
             throw failure;

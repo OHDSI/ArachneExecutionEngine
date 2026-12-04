@@ -1,5 +1,6 @@
 package com.odysseusinc.arachne.executionengine.util;
 
+import com.odysseusinc.arachne.executionengine.config.properties.ResultLimits;
 import java.io.File;
 import java.io.IOException;
 import java.nio.channels.Channels;
@@ -16,7 +17,9 @@ import java.util.Set;
 import net.lingala.zip4j.ZipFile;
 import net.lingala.zip4j.model.FileHeader;
 import org.apache.commons.io.FileUtils;
+import org.springframework.http.HttpStatus;
 import org.springframework.util.AntPathMatcher;
+import org.springframework.web.server.ResponseStatusException;
 
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 import static java.nio.file.StandardOpenOption.READ;
@@ -33,11 +36,15 @@ public final class ResultFiles implements AutoCloseable {
     private final byte[] buffer = new byte[16384];
     private final long maxFileBytes;
     private long remaining;
+    private int zipEntriesLeft;
+    private long zipMetadataBytesLeft;
     private boolean closed;
 
-    private ResultFiles(Path staging, String exclusions, long remaining, Runnable release) {
+    private ResultFiles(Path staging, String exclusions, long remaining, ResultLimits limits, Runnable release) {
         this.maxFileBytes = remaining;
         this.remaining = remaining;
+        zipEntriesLeft = limits.maxZipEntries();
+        zipMetadataBytesLeft = limits.maxZipMetadataSize().toBytes();
         this.release = release;
         this.staging = staging;
         this.contents = staging.resolve("files");
@@ -46,9 +53,9 @@ public final class ResultFiles implements AutoCloseable {
                 .map(pattern -> pattern.replace(File.separatorChar, '/')).toList();
     }
 
-    static ResultFiles collect(Path job, String exclusions, long remaining, Runnable release) throws IOException {
+    static ResultFiles collect(Path job, String exclusions, long remaining, ResultLimits limits, Runnable release) throws IOException {
         Path root = job.toAbsolutePath();
-        ResultFiles snapshot = new ResultFiles(Files.createTempDirectory("ee-results-"), exclusions, remaining, release);
+        ResultFiles snapshot = new ResultFiles(Files.createTempDirectory("ee-results-"), exclusions, remaining, limits, release);
         try (var parent = Files.newDirectoryStream(root.getParent())) {
             if (!(parent instanceof SecureDirectoryStream<Path> secure)) {
                 throw new IOException("Result collection requires a filesystem supporting secure directory streams");
@@ -104,7 +111,7 @@ public final class ResultFiles implements AutoCloseable {
                 }
                 if (name.toString().endsWith(".zip")) {
                     long before = Files.size(copy);
-                    filterArchive(copy);
+                    filterArchive(copy, before);
                     remaining -= Math.max(0, Files.size(copy) - before);
                     if (remaining < 0) {
                         throw ResultSnapshots.sizeExceeded();
@@ -140,7 +147,14 @@ public final class ResultFiles implements AutoCloseable {
         return symlink || excluded(header.getFileName().replace('\\', '/'));
     }
 
-    private void filterArchive(Path copy) throws IOException {
+    private void filterArchive(Path copy, long fileSize) throws IOException {
+        ZipDirectory.Directory directory = ZipDirectory.inspect(copy.toFile());
+        long metadataBytes = directory.metadataBytes(fileSize);
+        if (directory.entries() > zipEntriesLeft || metadataBytes > zipMetadataBytesLeft) {
+            throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE, "Result ZIP metadata limit exceeded");
+        }
+        zipEntriesLeft -= (int) directory.entries();
+        zipMetadataBytesLeft -= metadataBytes;
         try (ZipFile zip = new ZipFile(copy.toFile())) {
             List<String> remove = zip.getFileHeaders().stream().filter(this::excludedHeader)
                     .map(FileHeader::getFileName).toList();
