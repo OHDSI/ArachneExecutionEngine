@@ -1,0 +1,27 @@
+README.md
+  s_26052393fdb221::t_846f8ce33a283f 42
+engine/src/main/java/com/odysseusinc/arachne/executionengine/execution/AnalysisService.java
+  s_26052393fdb221::t_89e0396a52d247 165
+engine/src/main/java/com/odysseusinc/arachne/executionengine/execution/Overseer.java
+  s_26052393fdb221::t_3f111105f40d76 24-28
+engine/src/main/java/com/odysseusinc/arachne/executionengine/execution/sql/SQLService.java
+  s_26052393fdb221::t_4ee54270a23926 165,174
+engine/src/main/java/com/odysseusinc/arachne/executionengine/execution/sql/SqlJob.java
+  s_26052393fdb221::t_e5d400ef132fc4 11,38,102,147-158
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4aaed4aae1b0ebe8b655bb9b681ab06ce0598eb4",
+  "prompts": {},
+  "sessions": {
+    "s_26052393fdb221": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a237a8-800e-7c02-a725-00a192451f58",
+        "model": "unknown"
+      },
+      "human_author": "konstjar <user@example.com>"
+    }
+  }
+}
