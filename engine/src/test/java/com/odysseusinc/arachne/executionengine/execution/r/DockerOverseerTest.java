@@ -22,7 +22,9 @@ class DockerOverseerTest {
     void deadlineRetriesARejectedStopAfterLosingTheWaitStream() throws Exception {
         DockerClient client = mock(DockerClient.class, RETURNS_DEEP_STUBS);
         when(client.logContainerCmd("id")).thenReturn(mock(LogContainerCmd.class, RETURNS_SELF));
-        when(client.waitContainerCmd("id").exec(any(WaitContainerResultCallback.class)))
+        WaitContainerCmd wait = mock(WaitContainerCmd.class);
+        when(client.waitContainerCmd("id")).thenReturn(wait);
+        when(wait.exec(any(WaitContainerResultCallback.class)))
                 .thenThrow(new IllegalStateException("wait disconnected"));
         when(client.inspectContainerCmd("id").exec().getState().getStatus()).thenReturn("running");
         StopContainerCmd stop = mock(StopContainerCmd.class, RETURNS_SELF);
