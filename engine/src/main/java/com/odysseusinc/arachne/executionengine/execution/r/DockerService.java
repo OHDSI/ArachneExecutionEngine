@@ -18,6 +18,7 @@ import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.Stage;
 import com.odysseusinc.arachne.execution_engine_common.descriptor.dto.DockerEnvironmentDTO;
 import com.odysseusinc.arachne.executionengine.config.properties.DockerConnectionProperties;
 import com.odysseusinc.arachne.executionengine.config.properties.DockerRegistryProperties;
+import com.odysseusinc.arachne.executionengine.config.properties.DockerResourceLimits;
 import com.odysseusinc.arachne.executionengine.execution.Overseer;
 import com.odysseusinc.arachne.executionengine.execution.RetainedStdout;
 import com.odysseusinc.arachne.executionengine.util.Streams;
@@ -54,12 +55,13 @@ import static com.odysseusinc.arachne.executionengine.execution.r.DockerPullPoli
 import static com.odysseusinc.arachne.executionengine.execution.r.DockerPullPolicy.NEVER;
 
 @Service
-@EnableConfigurationProperties(DockerConnectionProperties.class)
+@EnableConfigurationProperties({DockerConnectionProperties.class, DockerResourceLimits.class})
 @ConditionalOnProperty(name = "runtime.local", havingValue = "false", matchIfMissing = true)
 @Slf4j
 public class DockerService extends RService implements AutoCloseable {
     private static final String WORKDIR = "/etc/analysis";
     private final DockerClient client;
+    private final DockerResourceLimits resources;
     private final URI host;
     /**
      * Directory prefix on HOST where the analysis files are unpacked.
@@ -83,7 +85,9 @@ public class DockerService extends RService implements AutoCloseable {
     @Qualifier("analysisTaskExecutor")
     private ThreadPoolTaskExecutor executor;
 
-    public DockerService(DockerConnectionProperties connection, DockerRegistryProperties properties) {
+    public DockerService(DockerConnectionProperties connection, DockerRegistryProperties properties,
+                         DockerResourceLimits resources) {
+        this.resources = resources;
         DefaultDockerClientConfig.Builder builder = DefaultDockerClientConfig.createDefaultConfigBuilder()
                 .withRegistryUrl(properties.getUrl())
                 .withRegistryUsername(properties.getUsername())
@@ -240,6 +244,7 @@ public class DockerService extends RService implements AutoCloseable {
         HostConfig hostConfig = HostConfig.newHostConfig()
                 .withBinds(new Bind(hostPath, new Volume(WORKDIR)))
                 .withAutoRemove(true);
+        resources.applyTo(hostConfig);
         CreateContainerResponse container = client.createContainerCmd(image)
                 .withHostConfig(hostConfig)
                 .withEnv(env)
@@ -248,7 +253,18 @@ public class DockerService extends RService implements AutoCloseable {
                 .withCmd(RService.EXECUTION_COMMAND, script)
                 .withWorkingDir(WORKDIR)
                 .exec();
-        return container.getId();
+        String containerId = container.getId();
+        try {
+            resources.verify(client.inspectContainerCmd(containerId).exec().getHostConfig());
+        } catch (RuntimeException e) {
+            try {
+                client.removeContainerCmd(containerId).withRemoveVolumes(true).exec();
+            } catch (RuntimeException cleanupFailure) {
+                e.addSuppressed(cleanupFailure);
+            }
+            throw e;
+        }
+        return containerId;
     }
 
     public List<DockerEnvironmentDTO> listEnvironments() {
