@@ -210,18 +210,28 @@ Use fixed-size disk-backed volumes with finite inode counts for large studies. P
 
 Each staged, queued, running or delivering submission holds one slot. If they are all occupied, submission returns HTTP 503. When a job fills its filesystem, the engine checks for exhaustion once a second during execution and again on completion. It requests cancellation of a still-running job, reports failure and skips partial results. For tarball R, the engine also checks before jail cleanup. Its R startup profile records filesystem exhaustion during an R error so releasing R session temporary files on exit cannot hide that observation. A synchronous request receives HTTP 507. Size the slot count for the number of submissions the deployment should accept concurrently, including slow downloads and callbacks.
 
-Slot leases survive an engine crash. If cleanup leaves a `lease` directory, first confirm that the owning job, its runtime and result delivery have stopped before clearing its files and lease. Servlet multipart spooling, result snapshots, callback ZIPs and writes outside the workspace use separate storage. Give the engine's temporary directory its own storage budget.
+Slot leases survive an engine crash. If cleanup leaves a `lease` directory, first confirm that the owning job, its runtime and result delivery have stopped before clearing its files and lease. Servlet multipart spooling, result delivery and writes outside the workspace use separate storage. Configure the shared result-staging budget below and size the servlet temporary volume independently.
 
 
-The engine stages a private copy of the selected files for delivery. Allow space for this copy in the JVM temporary directory. The analysis filesystem must provide Java secure directory streams (available with the default Linux and macOS providers). Result collection reports an error on providers without this capability, including native Windows.
+### Result delivery storage
+
+The engine stages a private copy of the selected files for delivery. Synchronous downloads, plain callbacks and compressed callbacks share one directory and one byte budget per engine instance. The analysis filesystem must provide Java secure directory streams (available with the default Linux and macOS providers). Result collection reports an error on providers without this capability, including native Windows.
 
 | Engine property | Default | Scope |
 | --- | --- | --- |
+| `submission.results.staging-directory` | `${java.io.tmpdir}/arachne-result-staging` | Dedicated engine-owned directory for result copies, synchronous stdout, ZIP filtering and callback ZIP parts. |
+| `submission.results.staging-budget` | `8GB` (8 GiB) | Aggregate staging capacity across active deliveries. |
 | `submission.results.max-size` | `1GB` (1 GiB) | Combined bytes of selected files and retained UTF-8 stdout per delivery. Both the input to compression and the resulting ZIP parts must fit. |
 | `submission.results.max-concurrent-snapshots` | `4` | Shared across synchronous downloads and plain or compressed callbacks. A slot stays occupied through delivery, including callback retries. |
 | `submission.results.max-stdout-chars` | `65536` | Maximum UTF-16 code units retained per job log. When the prefix fills, a truncation marker is included within the limit. The analysis continues. |
 | `submission.results.max-zip-entries` | `10000` | Total entries across selected result ZIPs, counted before filtering excluded entries. |
 | `submission.results.max-zip-metadata-size` | `4MB` (4 MiB) | Total bytes from the start of each selected ZIP’s central directory to the end of its file, including ZIP64 end records and archive comments. |
+
+Set `submission.results.staging-directory` to a directory outside the job workspaces, for example `/var/lib/arachne/delivery`. Give each replica its own directory on storage that supports file locking. On POSIX the engine must own the directory and be its only writer. The engine creates a missing directory and holds `.engine.lock` while running. At startup it subtracts bytes left in `ee-results-*` directories after an interrupted process and caps new reservations at the volume's usable space. Remove stale snapshots while that engine is stopped.
+
+Staged file bytes count as they are written. Producing a callback ZIP charges both the snapshot and every ZIP part through the last retry. Filtering entries from an existing result ZIP reserves temporary space for the rewrite before it starts. Size the volume for filesystem overhead and inode usage as well as the byte budget. Use a dedicated bounded filesystem when the deployment needs a hard physical limit.
+
+Exhausting the shared budget returns HTTP 507 for a synchronous download. A callback reports `FAILED` with the staging-budget reason and no file parts. A completed download, client disconnect or final callback attempt releases the reservation after the files are deleted. If cleanup fails, the engine keeps the reservation and logs the directory for inspection.
 
 All limits must be positive. Exceeding either ZIP metadata limit follows the same failure and cleanup behavior as exceeding the result size limit. The engine checks result size when collecting the completed workspace. Size the analysis volume separately for files produced while jobs run. A synchronous request receives HTTP 413 if its result exceeds the size limit, or HTTP 503 if every snapshot slot is occupied. Asynchronous callers receive a `FAILED` result callback with the reason and no files in either case.
 

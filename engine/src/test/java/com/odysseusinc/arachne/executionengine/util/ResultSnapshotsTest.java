@@ -1,8 +1,10 @@
 package com.odysseusinc.arachne.executionengine.util;
 
 import com.odysseusinc.arachne.executionengine.config.properties.ResultLimits;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.http.HttpStatus;
@@ -16,7 +18,13 @@ class ResultSnapshotsTest {
     @TempDir
     Path job;
 
-    private final ResultSnapshots snapshots = new ResultSnapshots(new ResultLimits(DataSize.ofBytes(10), 1, 128, 10000, DataSize.ofMegabytes(4)));
+    private final ResultSnapshots snapshots;
+    @AutoClose private final ResultStaging staging;
+
+    ResultSnapshotsTest(@TempDir Path directory) throws IOException {
+        staging = new ResultStaging(directory, DataSize.ofMegabytes(8));
+        snapshots = new ResultSnapshots(new ResultLimits(DataSize.ofBytes(10), 1, 128, 10000, DataSize.ofMegabytes(4)), staging);
+    }
 
     @Test
     void countsFilesAndStdoutTogetherAndReleasesCapacityOnFailure() throws Exception {

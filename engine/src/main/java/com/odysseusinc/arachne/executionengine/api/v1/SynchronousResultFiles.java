@@ -9,7 +9,6 @@ import jakarta.annotation.PreDestroy;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import org.springframework.stereotype.Component;
@@ -48,7 +47,7 @@ public class SynchronousResultFiles {
     public List<File> collect(String exclusions) throws IOException {
         byte[] bytes = log.toString().getBytes(StandardCharsets.UTF_8);
         snapshot = snapshots.collect(workspace.toPath(), exclusions, bytes.length);
-        Files.write(stdout(), bytes);
+        snapshot.writeStdout(bytes);
         return snapshot.files();
     }
 

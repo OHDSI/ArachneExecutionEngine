@@ -14,7 +14,10 @@ public final class ResultSnapshots {
     private final Semaphore slots;
     private final ResultLimits limits;
 
-    public ResultSnapshots(ResultLimits limits) {
+    private final ResultStaging staging;
+
+    public ResultSnapshots(ResultLimits limits, ResultStaging staging) {
+        this.staging = staging;
         slots = new Semaphore(limits.maxConcurrentSnapshots());
         this.limits = limits;
     }
@@ -28,7 +31,13 @@ public final class ResultSnapshots {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "All result snapshot slots are in use");
         }
         try {
-            return ResultFiles.collect(job, exclusions, maxBytes - stdoutBytes, limits, slots::release);
+            var lease = staging.open(job);
+            try {
+                return ResultFiles.collect(job, exclusions, maxBytes - stdoutBytes, limits, lease, slots::release);
+            } catch (IOException | RuntimeException | Error failure) {
+                lease.close();
+                throw failure;
+            }
         } catch (IOException | RuntimeException | Error failure) {
             slots.release();
             throw failure;
