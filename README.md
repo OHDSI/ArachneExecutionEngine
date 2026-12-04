@@ -112,6 +112,8 @@ callback:
 
 For Docker Compose, the equivalent engine environment setting is `CALLBACK_ALLOWEDORIGINS=http://datanode:8080,http://webapi:8080`. Use the actual service ports. The engine returns HTTP 400 before accepting an asynchronous job if either callback destination is missing or unregistered. An empty list permits synchronous analyses only. Callback endpoints must accept POST directly and return a 2xx response. The engine does not follow redirects.
 
+For failed result callbacks, engine logs identify the job, retry attempt, and HTTP status or transport exception type. The engine suppresses HTTP client trace output during callback exchanges because callback URLs can carry credentials.
+
 For HTTPS callbacks, the engine verifies the server certificate chain and the hostname by default. A certificate issued by a CA already trusted by the engine JVM needs no additional configuration. On upgrade, remove any explicit `server.ssl.strictMode=false` override to enable verification. The engine's own listener TLS is configured separately with `server.ssl.enabled`.
 
 If DataNode, WebAPI, or their TLS-terminating proxy uses a private CA:
