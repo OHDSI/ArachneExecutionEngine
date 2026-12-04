@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 
+set +x
+set +a
+unset GITHUB_PAT JDBC_TEST
+
 # DIST - Ubuntu Dist
 # CRAN_URL - CRAN Mirror (eg https://cran.asia/)
 # LIBS_BRANCH - branch for R packages list in repo: https://github.com/odysseusinc/DockerEnv
@@ -11,9 +15,8 @@ BUILD_PATH=./dist
 WS=`dirname $0`
 CRAN_URL=
 LIBS_BRANCH=
-JDBC_TEST=
-BITBUCKET_USER=
-BITBUCKET_PASSWORD=
+pat_file=
+jdbc_file=
 
 BQ_PATH=../extras/bigquery/
 IMPALA_PATH=../extras/impala/
@@ -34,7 +37,7 @@ function print_help {
 	echo -e "  -r R_DIST_NAME \t\tUbuntu distribution name from cran with R packages, default is the same as used for DIST_NAME"
 	echo -e "  -b BUILDDIR \t\tDirectory where distribution build would be running"
 	echo -e "  -c CRAN_URL \t\tCRAN Mirror (eg https://cran.asia/)"
-	echo -e "  -j JDBC_TEST \t\tJDBC Connection String to verify PLP installation"
+	echo -e "  -J FILE \t\tFile containing the optional PLP test JDBC connection string"
 	echo -e "  -l LIBS_BRANCH \t\tBranch for R packages list in repo: https://github.com/odysseusinc/DockerEnv"
 	echo -e "  -f FILE \t\tOutput archive filename"
 	echo -e "  -g PATH \t\tPath to BigQuery drivers"
@@ -47,13 +50,12 @@ function print_help {
 	echo -e "  -o PATH \t\tPath to Oracle drivers"
 	echo -e "  -w PATH \t\tPath to Snowflake drivers"
 	echo -e "  -k PATH \t\tPath to Spark drivers"
-	echo -e "  -u BITBUCKET_USER \t\tBitbucket username"
-	echo -e "  -t BITBUCKET_PASSWORD \t\tBitbucket app password"
+	echo -e "  -P FILE \t\tFile containing the optional GitHub token for R package installation"
 	echo -e "  -h \t\t\tPrints this"
 }
 
 OPTIND=1
-while getopts ":a:d:r:c:j:l:b:f:h:g:i:n:p:s:m:o:w:k:u:t" opt; do
+while getopts ":a:d:r:c:j:J:P:l:b:f:hg:i:n:v:p:s:m:o:w:k:u:t:" opt; do
 	case $opt in 
 		a)
 			ARCH=$OPTARG
@@ -67,9 +69,12 @@ while getopts ":a:d:r:c:j:l:b:f:h:g:i:n:p:s:m:o:w:k:u:t" opt; do
 		c)
 			CRAN_URL=$OPTARG
 			;;
-	    j)
-  		    JDBC_TEST=$OPTARG
-  		    ;;
+        J) jdbc_file=$OPTARG ;;
+        P) pat_file=$OPTARG ;;
+        j|u|t)
+            echo "Inline credential options have been retired. Use -J FILE for JDBC or -P FILE for GitHub." >&2
+            exit 2
+            ;;
 		l)
 			LIBS_BRANCH=$OPTARG
 			;;
@@ -110,12 +115,6 @@ while getopts ":a:d:r:c:j:l:b:f:h:g:i:n:p:s:m:o:w:k:u:t" opt; do
 		k)
         SPARK_PATH=$OPTARG
         ;;
-		u)
-		    BITBUCKET_USER=$OPTARG
-		    ;;
-		t)
-		    BITBUCKET_PASSWORD=$OPTARG
-		    ;;
 		\?)
 			echo "Invalid option: -$OPTARG" >&2
 			exit 1
@@ -126,6 +125,30 @@ while getopts ":a:d:r:c:j:l:b:f:h:g:i:n:p:s:m:o:w:k:u:t" opt; do
 			;;
 	esac
 done
+
+for secret_file in "$pat_file" "$jdbc_file"; do
+    if [[ -n $secret_file && ( ! -f $secret_file || ! -r $secret_file ) ]]; then
+        echo "Build credential file must be a readable regular file." >&2
+        exit 2
+    fi
+done
+
+# Send two NUL-terminated fields to the installer. Only file paths occur in command arguments.
+send_build_credentials() {
+    local file value
+    for file in "$pat_file" "$jdbc_file"; do
+        value=
+        if [[ -n $file ]]; then
+            value=$(cat -- "$file") || return 1
+            value=${value%$'\r'}
+            if [[ -z $value || $value == *$'\n'* ]]; then
+                echo "Build credential file must contain one nonempty line." >&2
+                return 1
+            fi
+        fi
+        printf '%s\0' "$value" || return 1
+    done
+}
 
 if [[ -z $CRAN_DIST ]]; then
   CRAN_DIST=$DIST-cran40
@@ -181,14 +204,8 @@ mount --bind /proc $BUILD_PATH/proc
 cp $WS/install_packages.sh $BUILD_PATH/root/
 cp -r $WS/libs $BUILD_PATH/root
 
-# Authorization token
-if [[ -a "$HOME/.Renviron" ]]; then
-    sudo cp $HOME/.Renviron $BUILD_PATH/root/
-fi
-
-# Strategus settings
-mkdir $BUILD_PATH/strategus_modules
-echo "INSTANTIATED_MODULES_FOLDER=/strategus_modules" >> /root/.Renviron
+# Strategus modules in the published runtime
+mkdir "$BUILD_PATH/strategus_modules" || exit 1
 
 #Impala drivers
 mkdir $BUILD_PATH/impala/
@@ -231,15 +248,21 @@ mkdir $BUILD_PATH/spark/
 cp $SPARK_PATH/*.jar $BUILD_PATH/spark/
 
 sudo chmod +x $BUILD_PATH/root/install_packages.sh
-sudo chroot $BUILD_PATH /root/install_packages.sh $CRAN_DIST $CRAN_URL $JDBC_TEST
+set -o pipefail
+send_build_credentials | chroot "$BUILD_PATH" /root/install_packages.sh "$CRAN_DIST" "$CRAN_URL"
 
-umount $BUILD_PATH/proc
+installer_status=$?
+umount $BUILD_PATH/proc || exit 1
 sudo rm -f $BUILD_PATH/root/install_packages.sh
 sudo rm -fr $BUILD_PATH/root/libs
-sudo rm -f $BUILD_PATH/root/.Renviron
-sudo echo "INSTANTIATED_MODULES_FOLDER=/strategus_modules" >> /root/.Renviron
+printf '%s\n' 'INSTANTIATED_MODULES_FOLDER=/strategus_modules' > "$BUILD_PATH/root/.Renviron" || exit 1
 # To prevent unexpected package updates
 sudo cp $WS/.Rprofile $BUILD_PATH/root/
+
+if (( installer_status != 0 )); then
+    echo "Runtime installation failed. Skipping archive creation." >&2
+    exit "$installer_status"
+fi
 
 cd $BUILD_PATH || exit 1
 tar czf $ARCHIVE .

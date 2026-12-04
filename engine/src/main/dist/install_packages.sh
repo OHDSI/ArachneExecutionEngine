@@ -2,14 +2,16 @@
 
 # DIST - Ubuntu Dist
 # CRAN_URL - CRAN Mirror (eg https://cran.asia/)
-# JDBC_TEST - JDBC Connection string for PLP test
-
+set +x
+set +a
+unset GITHUB_PAT JDBC_TEST build_pat build_jdbc
 DIST=$1
 CRAN_URL=$2
-GITHUB_PAT=$3
-JDBC_TEST=$4
-
-echo "GITHUB_PAT passed: $GITHUB_PAT"
+if (( $# != 2 )) || ! IFS= read -r -d '' build_pat || ! IFS= read -r -d '' build_jdbc; then
+    echo "Expected distribution, CRAN mirror and build credentials on standard input." >&2
+    exit 2
+fi
+exec </dev/null
 
 HOME=/root
 
@@ -126,41 +128,44 @@ echo 'alias python=python3' >> /root/.bashrc
 alias python=python3
 conda update -y -n base conda
 
-echo "GITHUB_PAT=$GITHUB_PAT" >> /root/.Renviron
-echo "INSTANTIATED_MODULES_FOLDER=/strategus" >> /root/.Renviron
-echo "STRATEGUS_KEYRING_PASSWORD=strategus" >> /root/.Renviron
-echo "LIBS_FOLDER=/root/libs" >> /root/.Renviron
-
 R CMD javareconf
 mkdir -p /strategus
 
-/usr/local/bin/Rscript /root/libs/libs_1.r
-/usr/local/bin/Rscript /root/libs/libs_2.r
-/usr/local/bin/Rscript /root/libs/libs_3.r
-/usr/local/bin/Rscript /root/libs/libs_4.r
-/usr/local/bin/Rscript /root/libs/libs_5.r
-/usr/local/bin/Rscript /root/libs/libs_6.r
-/usr/local/bin/Rscript /root/libs/libs_7.r
+export INSTANTIATED_MODULES_FOLDER=/strategus STRATEGUS_KEYRING_PASSWORD=strategus LIBS_FOLDER=/root/libs
+for script in /root/libs/libs_{1..7}.r; do
+    if [[ -n $build_pat ]]; then
+        # Package installers may include authentication details in their diagnostics.
+        GITHUB_PAT="$build_pat" /usr/local/bin/Rscript "$script" >/dev/null 2>&1 || {
+            echo "Authenticated R package installation failed at ${script##*/}." >&2
+            exit 1
+        }
+    else
+        /usr/local/bin/Rscript "$script" || exit 1
+    fi
+done
+unset build_pat
 
 apt -y autoremove && rm -rf /var/lib/apt/lists/*
 
 
 # Run PLP test
 mkdir /opt/drivers
-echo "DATABASECONNECTOR_JAR_FOLDER=/opt/drivers/" >> /root/.Renviron
-cat >> /root/libs/plp_test.r <<EOF
+if [[ -z $build_jdbc ]]; then
+    echo "Skipping PLP test, no JDBC connection string"
+    exit 0
+fi
+echo "Running PLP test"
+DATABASECONNECTOR_JAR_FOLDER=/opt/drivers/ JDBC_TEST="$build_jdbc" Rscript - >/dev/null 2>&1 <<'RSCRIPT'
 library(DatabaseConnector)
 downloadJdbcDrivers("redshift")
 downloadJdbcDrivers("postgresql")
 downloadJdbcDrivers("oracle")
 downloadJdbcDrivers("sql server")
-connectionDetails <- createConnectionDetails(dbms = "postgresql", connectionString = "$JDBC_TEST", pathToDriver="/postgresql")
+connectionDetails <- createConnectionDetails(dbms = "postgresql", connectionString = Sys.getenv("JDBC_TEST"), pathToDriver="/postgresql")
 library(PatientLevelPrediction)
 checkPlpInstallation(connectionDetails = connectionDetails, python = T)
-EOF
-if [ -z "${JDBC_TEST}" ]; then
-  echo "Skipping PLP test, no JDBC connection string"
-else
-  echo "Running PLP test"
-  Rscript /root/libs/plp_test.r
+RSCRIPT
+if (( $? != 0 )); then
+    echo "PLP installation test failed." >&2
+    exit 1
 fi
