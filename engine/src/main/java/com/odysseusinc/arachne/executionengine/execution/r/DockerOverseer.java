@@ -19,18 +19,19 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 
 @Slf4j
 @Getter
 public class DockerOverseer extends AbstractOverseer {
-    /**
-     * Two threads: one blocks on awaitStatusCode for the whole run, the other runs the periodic log flush.
-     */
+    // Keep the deadline runnable even while a log callback is blocked.
     private final ScheduledExecutorService executor = new ScheduledThreadPoolExecutor(2) {{
         setRemoveOnCancelPolicy(true);
+        setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
     }};
     private final CompletableFuture<String> init;
 
@@ -40,7 +41,14 @@ public class DockerOverseer extends AbstractOverseer {
     private int pos;
     private final DockerClient client;
     // True only when Docker confirmed the stop. A failed request can be retried.
-    private volatile CompletableFuture<Boolean> stopAttempt;
+    private record StopAttempt(String timeoutError, CompletableFuture<Boolean> confirmed) { }
+    @Getter(AccessLevel.NONE)
+    private volatile StopAttempt requestedStop;
+
+    public CompletableFuture<Boolean> getStopAttempt() {
+        StopAttempt attempt = requestedStop;
+        return attempt == null ? null : attempt.confirmed();
+    }
 
     public DockerOverseer(
             long id, DockerClient client, Instant started, int timeoutSec, StringBuffer stdout, CompletableFuture<String> init,
@@ -70,33 +78,37 @@ public class DockerOverseer extends AbstractOverseer {
     }
 
     private void onContainerStarted(String containerId, int timeoutSec, int updateInterval) {
-        // Flush logs to the callback periodically (one pool thread).
         executor.scheduleWithFixedDelay(this::writeLogs, updateInterval, updateInterval, TimeUnit.MILLISECONDS);
-        // Block on the wait on our OWN pool (another thread), not on the shared analysisTaskExecutor.
-        executor.execute(() -> awaitAndComplete(containerId, timeoutSec));
+        String timeoutError = "Docker execution timed out after " + timeoutSec + " s";
+        // Retry an unsuccessful stop while Docker still owns the workload.
+        executor.scheduleWithFixedDelay(() -> requestStop(timeoutError), timeoutSec, 5, TimeUnit.SECONDS);
+        Thread.startVirtualThread(() -> awaitAndComplete(containerId));
     }
 
-    private void awaitAndComplete(String containerId, int timeoutSec) {
+    private void awaitAndComplete(String containerId) {
         try (WaitContainerResultCallback wait = new WaitContainerResultCallback();
              ResultCallback.Adapter<Frame> logs = logAdapter(id, stdout)) {
             client.logContainerCmd(containerId).withStdOut(true).withStdErr(true).withFollowStream(true).exec(logs);
-            int exitCode = client.waitContainerCmd(containerId).exec(wait).awaitStatusCode(timeoutSec, TimeUnit.SECONDS);
-            completeFromExit(exitCode);
+            client.waitContainerCmd(containerId).exec(wait);
+            // A confirmed stop can finish the job even when the daemon's wait stream stalls.
+            outcome.whenComplete((r, t) -> IOUtils.closeQuietly(wait));
+            completeFromExit(wait.awaitStatusCode());
         } catch (Exception e) {
-            log.error("Execution [{}] error waiting for container", id, e);
-            if (stopAttempt == null) {
-                outcome.complete(new ExecutionOutcome(Stage.EXECUTE, e.getMessage(), stdout.toString()));
-            } else {
+            if (!outcome.isDone()) {
+                log.warn("Execution [{}] lost the Docker wait stream", id, e);
                 checkAfterWaitFailure(containerId, e);
             }
         }
     }
 
     private void checkAfterWaitFailure(String containerId, Exception waitError) {
-        // A wait timeout or a disconnected daemon says nothing about whether R is still running.
-        CompletableFuture<Boolean> attempt = stopAttempt;
-        if (Boolean.TRUE.equals(attempt.getNow(false))) {
-            finish(Stage.ABORTED, null);
+        if (outcome.isDone()) {
+            return;
+        }
+        // Losing the wait stream alone never establishes that the workload exited.
+        StopAttempt attempt = requestedStop;
+        if (attempt != null && Boolean.TRUE.equals(attempt.confirmed().getNow(false))) {
+            finishStopped(attempt);
             return;
         }
         try {
@@ -107,7 +119,7 @@ public class DockerOverseer extends AbstractOverseer {
             }
         } catch (NotFoundException gone) {
             // Production containers are auto-removed. Stop may still be receiving its HTTP response.
-            finishAfterExit(attempt, waitError.getMessage());
+            finishAfterExit(requestedStop, Stage.EXECUTE, waitError.getMessage());
             return;
         } catch (RuntimeException e) {
             log.warn("Execution [{}] unable to inspect container: {}", id, e.getMessage());
@@ -117,20 +129,35 @@ public class DockerOverseer extends AbstractOverseer {
 
     private void completeFromExit(int exitCode) {
         log.info("Execution [{}] Rscript exit code {}", id, exitCode);
-        CompletableFuture<Boolean> attempt = stopAttempt;
-        if (exitCode == 0) {
-            finish(Stage.COMPLETED, null);
-        } else if (attempt == null) {
-            finish(Stage.EXECUTE, "Exit code " + exitCode);
+        String stage = exitCode == 0 ? Stage.COMPLETED : Stage.EXECUTE;
+        String error = exitCode == 0 ? null : "Exit code " + exitCode;
+        StopAttempt attempt = requestedStop;
+        if (exitCode == 0 && attempt != null && attempt.timeoutError() == null) {
+            // Preserve a normal completion that raced with explicit cancellation.
+            finish(stage, error);
         } else {
-            finishAfterExit(attempt, "Exit code " + exitCode);
+            finishAfterExit(attempt, stage, error);
         }
     }
 
-    private void finishAfterExit(CompletableFuture<Boolean> attempt, String exitError) {
+    private void finishAfterExit(StopAttempt attempt, String stage, String error) {
+        if (attempt == null) {
+            finish(stage, error);
+            return;
+        }
         // Exit is confirmed. A stalled stop response must not hold the final result forever.
-        attempt.copy().completeOnTimeout(false, killTimeoutSec, TimeUnit.SECONDS)
-                .thenAccept(stopped -> finish(stopped ? Stage.ABORTED : Stage.EXECUTE, stopped ? null : exitError));
+        attempt.confirmed().copy().completeOnTimeout(false, killTimeoutSec, TimeUnit.SECONDS)
+                .thenAccept(stopped -> {
+                    if (stopped) {
+                        finishStopped(attempt);
+                    } else {
+                        finish(stage, error);
+                    }
+                });
+    }
+
+    private void finishStopped(StopAttempt attempt) {
+        finish(attempt.timeoutError() == null ? Stage.ABORTED : Stage.EXECUTE, attempt.timeoutError());
     }
 
     private void finish(String stage, String error) {
@@ -143,33 +170,37 @@ public class DockerOverseer extends AbstractOverseer {
         if (outcome.isDone()) {
             return result;
         }
-        if (stopAttempt == null || Boolean.FALSE.equals(stopAttempt.getNow(null))) {
-            CompletableFuture<Boolean> attempt = new CompletableFuture<>();
-            stopAttempt = attempt;
-            init.whenCompleteAsync((containerId, failure) -> {
-                if (failure != null || outcome.isDone()) {
-                    attempt.complete(false);
-                    return;
-                }
-                try {
-                    client.stopContainerCmd(containerId).withTimeout(0).exec();
-                    attempt.complete(true);
-                    // Docker confirmed termination. Give the wait stream time to deliver the exit
-                    // code and final logs, even if its connection never returns.
-                    CompletableFuture.delayedExecutor(killTimeoutSec, TimeUnit.SECONDS).execute(() -> {
-                        if (!outcome.isDone()) {
-                            finish(Stage.ABORTED, null);
-                        }
-                    });
-                } catch (RuntimeException e) {
-                    String message = "Unable to stop Docker container: " + e.getMessage();
-                    log.warn("Execution [{}] {}", id, message);
-                    stdout.append("\n").append(message).append("\n");
-                    attempt.complete(false);
-                }
-            }, Thread::startVirtualThread);
-        }
+        requestStop(null);
         return CompletableFuture.completedFuture(new ExecutionOutcome(Stage.ABORT, null, stdout.toString()));
+    }
+
+    private synchronized void requestStop(String timeoutError) {
+        if (outcome.isDone() || (requestedStop != null && !Boolean.FALSE.equals(requestedStop.confirmed().getNow(null)))) {
+            return;
+        }
+        StopAttempt attempt = new StopAttempt(timeoutError, new CompletableFuture<>());
+        requestedStop = attempt;
+        init.whenCompleteAsync((containerId, failure) -> {
+            if (failure != null || outcome.isDone()) {
+                attempt.confirmed().complete(false);
+                return;
+            }
+            try {
+                client.stopContainerCmd(containerId).withTimeout(0).exec();
+                attempt.confirmed().complete(true);
+                // Give a healthy wait stream time to deliver the exit status and final logs.
+                CompletableFuture.delayedExecutor(killTimeoutSec, TimeUnit.SECONDS).execute(() -> {
+                    if (!outcome.isDone()) {
+                        finishStopped(attempt);
+                    }
+                });
+            } catch (RuntimeException e) {
+                String message = "Unable to stop Docker container: " + e.getMessage();
+                log.warn("Execution [{}] {}", id, message);
+                stdout.append("\n").append(message).append("\n");
+                attempt.confirmed().complete(false);
+            }
+        }, Thread::startVirtualThread);
     }
 
     private static ResultCallback.Adapter<Frame> logAdapter(long id, StringBuffer stdout) {
