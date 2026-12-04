@@ -167,6 +167,9 @@ mvn -Pimpala -Dimpala.classpath=/path/to/driver clean install
 
 The packaged executable sets the Java 25 options used for Databricks Arrow and Snowflake native access when those profiles are enabled. R analyses load their own JDBC drivers from the runtime’s `JDBC_DRIVER_PATH`. Update the driver files in each R environment separately.
 
+Hive JDBC connections use the optional `hive` driver profile. The legacy Hive MPP bulk loader has been retired. When upgrading, remove `bulkload.enableMPP`, `bulkload.hive.*`, and their SSH credentials from deployment configuration, environment variables, and secret mounts. Local R processes inherit the engine's host environment.
+
+
 ## CDM version detection
 
 When CDM metadata is requested, the engine writes the detected schema version to `cdm_version.txt`. It checks table and column names against the OHDSI SQL Server DDL, the source dialect for SqlRender translation. A complete 5.4 schema reports `V5_4`. A schema that also contains the 5.5 tables and columns reports `V5_5`. [5.4 SQL Server DDL](https://github.com/OHDSI/CommonDataModel/blob/v5.4.3/inst/ddl/5.4/sql_server/OMOPCDM_sql_server_5.4_ddl.sql) · [5.5 SQL Server DDL](https://github.com/OHDSI/CommonDataModel/blob/v5.5.0/inst/ddl/5.5/sql_server/OMOPCDM_sql_server_5.5_ddl.sql)

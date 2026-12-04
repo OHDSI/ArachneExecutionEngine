@@ -5,7 +5,6 @@ import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisSyncRe
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.DataSourceUnsecuredDTO;
 import com.odysseusinc.arachne.executionengine.auth.AuthEffects;
 import com.odysseusinc.arachne.executionengine.auth.AuthEffects.AddEnvironmentVariables;
-import com.odysseusinc.arachne.executionengine.config.properties.HiveBulkLoadProperties;
 import com.odysseusinc.arachne.executionengine.execution.DriverLocations;
 import com.odysseusinc.arachne.executionengine.execution.Overseer;
 import com.odysseusinc.arachne.executionengine.util.SQLUtils;
@@ -52,10 +51,6 @@ public abstract class RService {
     @Value("${runtime.timeOutSec}")
     protected int runtimeTimeOutSec;
 
-    @Value("${bulkload.enableMPP}")
-    private boolean enableMPP;
-    @Autowired
-    private HiveBulkLoadProperties hiveBulkLoadProperties;
     @Autowired
     private DriverLocations drivers;
 
@@ -105,28 +100,8 @@ public abstract class RService {
             environment.putAll(((AddEnvironmentVariables) auth).getEnvVars());
         }
 
-        if (enableMPP) {
-            exposeMPPEnvironmentVariables(environment);
-        }
-
         environment.values().removeIf(Objects::isNull);
         return environment;
-    }
-
-    private void exposeMPPEnvironmentVariables(Map<String, String> environment) {
-
-        environment.put("USE_MPP_BULK_LOAD", Boolean.toString(enableMPP));
-        environment.put("HIVE_NODE_HOST", hiveBulkLoadProperties.getHost());
-        environment.put("HIVE_SSH_USER", hiveBulkLoadProperties.getSsh().getUsername());
-        environment.put("HIVE_SSH_PORT", Integer.toString(hiveBulkLoadProperties.getSsh().getPort()));
-        environment.put("HIVE_SSH_PASSWORD", hiveBulkLoadProperties.getSsh().getPassword());
-        if (StringUtils.isNotBlank(hiveBulkLoadProperties.getSsh().getKeyfile())) {
-            environment.put("HIVE_KEYFILE", hiveBulkLoadProperties.getSsh().getKeyfile());
-        }
-        if (StringUtils.isNotBlank(hiveBulkLoadProperties.getHadoop().getUsername())) {
-            environment.put("HADOOP_USER_NAME", hiveBulkLoadProperties.getHadoop().getUsername());
-        }
-        environment.put("HIVE_NODE_PORT", Integer.toString(hiveBulkLoadProperties.getHadoop().getPort()));
     }
 
     protected Map<String, String> runtimeDefaults() {
