@@ -31,6 +31,16 @@ Compressed analysis submissions (`POST /api/v1/analyze` with `arachne-compressed
 
 When the tarball runtime searches for a descriptor, it applies the same two configured limits in a separate pass across all ZIPs in the staged job. All entries count, including directories, skipped files and bytes after a parsed lockfile. The lookup reads one archive level and checks direct entries for `renv.lock`. A limit violation returns HTTP 413 before the R launcher starts.
 
+SQL submissions use these positive timeouts, in seconds:
+
+| Property | Default | Scope |
+| --- | --- | --- |
+| `runtime.sql.connect-timeout-seconds` | `30` | Maximum time an analysis worker waits for JDBC login. Late connections are closed. Concurrent login attempts are bounded. |
+| `runtime.sql.execution-timeout-seconds` | `runtime.timeOutSec` (259200 by default) | Wall-clock limit starting when a worker takes the job. Covers login, all files and statements, and result fetching. The same limit is also requested on each JDBC statement. |
+| `runtime.sql.network-timeout-seconds` | SQL execution timeout | JDBC network-response timeout after login, where supported (at most 2,147,483,647 ms). Set it above the longest expected interval without a database response. |
+
+`POST /api/v1/abort/{id}` cancels queued or running SQL. For a running statement the engine requests JDBC cancellation, then aborts the connection if execution is still running one second later. The terminal outcome follows JDBC cleanup: explicit cancellation reports `ABORTED`, and an engine deadline reports `EXECUTE` with a timeout error. Failed or cancelled SQL jobs skip optional CDM metadata collection to avoid reopening the same datasource. Database-side termination depends on the JDBC driver and database. Previously committed statements remain committed.
+
 For Docker-hosted R, `runtime.timeOutSec` starts when the container starts. At the deadline the engine requests a stop and waits for Docker to confirm termination. The job reports an `EXECUTE` error with the timeout duration. Explicit cancellation still reports `ABORTED`.
 
 `runtime.local=true` runs all R submissions with the host's `Rscript`, including submissions that specify a Docker image or tarball descriptor. Put `Rscript` on the engine process's `PATH` and configure a writable `analysis.dir`. Local mode requires no Docker daemon, `analysis.mount`, or runtime archive. The default is `false`.

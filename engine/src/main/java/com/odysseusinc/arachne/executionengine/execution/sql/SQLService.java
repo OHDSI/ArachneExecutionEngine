@@ -24,23 +24,20 @@ package com.odysseusinc.arachne.executionengine.execution.sql;
 
 import com.odysseusinc.arachne.executionengine.config.properties.ResultLimits;
 import com.odysseusinc.arachne.commons.types.DBMSType;
-import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisRequestTypeDTO;
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisSyncRequestDTO;
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.DataSourceUnsecuredDTO;
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.ExecutionOutcome;
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.Stage;
 import com.odysseusinc.arachne.executionengine.auth.AuthEffects;
-import com.odysseusinc.arachne.executionengine.execution.AbstractOverseer;
 import com.odysseusinc.arachne.executionengine.execution.ExecutionService;
 import com.odysseusinc.arachne.executionengine.execution.Overseer;
 import com.odysseusinc.arachne.executionengine.execution.RetainedStdout;
 import com.odysseusinc.arachne.executionengine.util.AnalisysUtils;
 import com.odysseusinc.arachne.executionengine.util.SQLUtils;
-import lombok.Getter;
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FileUtils;
 import org.ohdsi.sql.SqlSplit;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
@@ -61,16 +58,17 @@ import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.time.Instant;
+import java.sql.SQLFeatureNotSupportedException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import static com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisRequestTypeDTO.SQL;
 
 
 @Slf4j
@@ -78,12 +76,37 @@ import static com.odysseusinc.arachne.execution_engine_common.api.v1.dto.Analysi
 public class SQLService implements ExecutionService {
     private static final List<DBMSType> SINGLE_STATEMENT_TYPES = Arrays.asList(DBMSType.ORACLE, DBMSType.BIGQUERY, DBMSType.SPARK);
     private static final PathMatcher SQL_MATCHER = FileSystems.getDefault().getPathMatcher("glob:**.sql");
-    @Autowired
-    @Qualifier("analysisTaskExecutor")
-    private ThreadPoolTaskExecutor taskExecutor;
+    private final ThreadPoolTaskExecutor taskExecutor;
+    private final ResultLimits resultLimits;
+    private final int connectTimeout;
+    private final int executionTimeout;
+    private final int networkMillis;
+    private final Semaphore loginSlots;
+    private final ScheduledThreadPoolExecutor deadlines = new ScheduledThreadPoolExecutor(
+            1, Thread.ofPlatform().daemon().name("sql-deadline").factory());
 
-    @Autowired
-    private ResultLimits resultLimits;
+    public SQLService(@Qualifier("analysisTaskExecutor") ThreadPoolTaskExecutor taskExecutor, ResultLimits resultLimits,
+                      @Value("${runtime.sql.connect-timeout-seconds:30}") int connectTimeout,
+                      @Value("${runtime.sql.execution-timeout-seconds:${runtime.timeOutSec:259200}}") int executionTimeout,
+                      @Value("${runtime.sql.network-timeout-seconds:#{null}}") Integer networkTimeout) {
+        int networkSeconds = networkTimeout == null ? executionTimeout : networkTimeout;
+        if (connectTimeout <= 0 || executionTimeout <= 0 || networkSeconds <= 0) {
+            throw new IllegalArgumentException("SQL timeouts must be positive");
+        }
+        this.taskExecutor = taskExecutor;
+        this.resultLimits = resultLimits;
+        this.connectTimeout = connectTimeout;
+        this.executionTimeout = executionTimeout;
+        networkMillis = (int) Math.min(Integer.MAX_VALUE, TimeUnit.SECONDS.toMillis(networkSeconds));
+        // Reserve headroom for a late driver login without allowing abandoned logins to grow without bound.
+        loginSlots = new Semaphore(Math.max(2, taskExecutor.getMaxPoolSize()));
+        deadlines.setRemoveOnCancelPolicy(true);
+    }
+
+    @PreDestroy
+    void shutdown() {
+        deadlines.shutdown();
+    }
 
     @Value("${csv.separator}")
     private char csvSeparator;
@@ -95,24 +118,28 @@ public class SQLService implements ExecutionService {
 
     @Override
     public Overseer analyze(AnalysisSyncRequestDTO analysis, File dir, BiConsumer<String, String> callback, Integer updateInterval, AuthEffects auth) {
-        Instant started = Instant.now();
         Long id = analysis.getId();
         DataSourceUnsecuredDTO dataSource = analysis.getDataSource();
         RetainedStdout stdout = new RetainedStdout(resultLimits.maxStdoutChars());
-        CompletableFuture<ExecutionOutcome> future = CompletableFuture.supplyAsync(
-                () -> execute(dir, callback, dataSource, id, stdout), taskExecutor
-        );
+        SqlJob job = new SqlJob(id, stdout, taskExecutor, deadlines, executionTimeout);
+        job.submit(() -> execute(dir, callback, dataSource, id, stdout, job));
         log.info("Execution [{}] started in SQL Service", id);
-        return new SqlOverseer(id, started, stdout, future);
+        return job;
     }
 
-    private ExecutionOutcome execute(File dir, BiConsumer<String, String> callback, DataSourceUnsecuredDTO dataSource, Long id, RetainedStdout stdout) {
-        try (Connection conn = SQLUtils.getConnectionWithAutoCommit(dataSource)) {
+    private ExecutionOutcome execute(File dir, BiConsumer<String, String> callback, DataSourceUnsecuredDTO dataSource, Long id,
+                                     RetainedStdout stdout, SqlJob job) {
+        try (Connection conn = job.connect(() -> SQLUtils.getConnectionWithAutoCommit(dataSource), loginSlots, connectTimeout)) {
+            applyDriverTimeout(() -> conn.setNetworkTimeout(Thread::startVirtualThread, networkMillis));
             if (dataSource.getType() == DBMSType.SNOWFLAKE) {
                 try (Statement setup = conn.createStatement()) {
+                    configureStatement(job, setup);
                     setup.execute("ALTER SESSION SET MULTI_STATEMENT_COUNT = 0");
+                } finally {
+                    job.clearStatement();
                 }
             }
+            job.checkRunning();
             String name = conn.getMetaData().getDatabaseProductName();
             boolean singleStatement = SINGLE_STATEMENT_TYPES.contains(dataSource.getType());
             log.info("Execution [{}] connected to [{}], single statement: {}", id, name, singleStatement);
@@ -121,23 +148,31 @@ public class SQLService implements ExecutionService {
             log.info("Execution [{}] has {} files", id, files.size());
             SqlExecutor sqlExecutor = singleStatement ? new SingleStatementSqlExecutor() : new DefaultSqlExecutor();
             for (File sqlFile : files) {
+                job.checkRunning();
                 final String sqlFileName = sqlFile.getName();
                 log.info("Execution [{}] processing file [{}]", id, sqlFileName);
                 stdout.append("Executing [").append(sqlFileName).append("]\r\n");
                 Function<Integer, String> naming = index -> sqlFile.getAbsolutePath() + ".result_" + index + ".csv";
                 String file = FileUtils.readFileToString(sqlFile, StandardCharsets.UTF_8);
-                try {
-                    List<Path> resultFileList = sqlExecutor.runSql(conn, file, naming);
+                try (Statement statement = conn.createStatement()) {
+                    configureStatement(job, statement);
+                    List<Path> resultFileList = sqlExecutor.runSql(job, statement, file, naming);
                     String names = resultFileList.stream().map(rf -> rf.getFileName().toString()).collect(Collectors.joining(", ", "[", "]"));
                     stdout.append("has completed correctly, result files: ").append(names);
                 } catch (IOException ex) {
                     return error(id, callback, ex, stdout, "has failed reading file: " + ex.getMessage());
                 } catch (SQLException ex) {
+                    job.checkRunning();
                     return error(id, callback, ex, stdout, "has failed executing query: " + ex.getMessage());
+                } finally {
+                    job.clearStatement();
                 }
             }
             return new ExecutionOutcome(Stage.COMPLETED, null, stdout.toString());
         } catch (SQLException ex) {
+            if (job.isStopped()) {
+                return new ExecutionOutcome(Stage.EXECUTE, "SQL execution stopped", stdout.toString());
+            }
             String errorMessage = "Error getting connection to CDM: " + ex.getMessage();
             log.error(errorMessage);
             if (log.isDebugEnabled()) {
@@ -163,10 +198,33 @@ public class SQLService implements ExecutionService {
         return new ExecutionOutcome(Stage.EXECUTE, fullMsg, stdout.toString());
     }
 
-    public abstract class SqlExecutor {
-        public abstract List<Path> runSql(Connection conn, String sql, Function<Integer, String> fnResultName) throws SQLException, IOException;
+    private void configureStatement(SqlJob job, Statement statement) throws SQLException {
+        job.track(statement);
+        applyDriverTimeout(() -> statement.setQueryTimeout(executionTimeout));
+        job.checkRunning();
+    }
 
-        Path processResultSet(Statement statement, String resultFileName) throws IOException, SQLException {
+    @FunctionalInterface
+    private interface JdbcSetting {
+        void apply() throws SQLException;
+    }
+
+    private void applyDriverTimeout(JdbcSetting setting) throws SQLException {
+        try {
+            setting.apply();
+        } catch (SQLFeatureNotSupportedException | UnsupportedOperationException | AbstractMethodError e) {
+            log.debug("JDBC timeout setting unsupported; using the SQL execution deadline");
+        } catch (SQLException e) {
+            if (e.getSQLState() == null || !e.getSQLState().startsWith("0A")) {
+                throw e;
+            }
+        }
+    }
+
+    private abstract class SqlExecutor {
+        public abstract List<Path> runSql(SqlJob job, Statement statement, String sql, Function<Integer, String> fnResultName) throws SQLException, IOException;
+
+        Path processResultSet(SqlJob job, Statement statement, String resultFileName) throws IOException, SQLException {
             Path resultFile = null;
             try (ResultSet resultSet = statement.getResultSet()) {
                 if (resultSet != null) {
@@ -185,6 +243,7 @@ public class SQLService implements ExecutionService {
                         }
                         out.append("\r\n");
                         while (resultSet.next()) {
+                            job.checkRunning();
                             for (int ii = 1; ii <= columnCount; ii++) {
                                 Object object = resultSet.getObject(ii);
                                 out.print(object);
@@ -201,66 +260,43 @@ public class SQLService implements ExecutionService {
         }
     }
 
-
-
-    public class DefaultSqlExecutor extends SqlExecutor {
-
-        public List<Path> runSql(Connection conn, String sql, Function<Integer, String> fnResultName) throws SQLException, IOException {
-            List<Path> resultFileList = new ArrayList<>();
-            try (Statement statement = conn.createStatement()) {
-                boolean hasMoreResultSets = statement.execute(sql);
-                int resultIdx = 0;
-                while (hasMoreResultSets || statement.getUpdateCount() != -1) {
-                    if (hasMoreResultSets) {
-                        Path resultFile = processResultSet(statement, fnResultName.apply(resultIdx));
-                        if (resultFile != null) {
-                            resultFileList.add(resultFile);
-                        }
+    private class DefaultSqlExecutor extends SqlExecutor {
+        @Override
+        public List<Path> runSql(SqlJob job, Statement statement, String sql, Function<Integer, String> fnResultName)
+                throws SQLException, IOException {
+            List<Path> files = new ArrayList<>();
+            boolean hasResultSet = statement.execute(sql);
+            int index = 0;
+            while (hasResultSet || statement.getUpdateCount() != -1) {
+                job.checkRunning();
+                if (hasResultSet) {
+                    Path file = processResultSet(job, statement, fnResultName.apply(index));
+                    if (file != null) {
+                        files.add(file);
                     }
-                    hasMoreResultSets = statement.getMoreResults();
-                    resultIdx++;
                 }
+                hasResultSet = statement.getMoreResults();
+                index++;
             }
-            return resultFileList;
+            return files;
         }
     }
 
-    public class SingleStatementSqlExecutor extends SqlExecutor {
-
-        public List<Path> runSql(Connection conn, String sql, Function<Integer, String> fnResultName) throws SQLException, IOException {
-            List<Path> resultFileList = new ArrayList<>();
-            try (Statement statement = conn.createStatement()) {
-                String[] sqlParts = SqlSplit.splitSql(sql);
-                for (int i = 0; i < sqlParts.length; i++) {
-                    String sqlPart = sqlParts[i];
-                    statement.execute(sqlPart);
-                    Path resultFile = processResultSet(statement, fnResultName.apply(i));
-                    if (resultFile != null) {
-                        resultFileList.add(resultFile);
-                    }
+    private class SingleStatementSqlExecutor extends SqlExecutor {
+        @Override
+        public List<Path> runSql(SqlJob job, Statement statement, String sql, Function<Integer, String> fnResultName)
+                throws SQLException, IOException {
+            List<Path> files = new ArrayList<>();
+            String[] parts = SqlSplit.splitSql(sql);
+            for (int i = 0; i < parts.length; i++) {
+                job.checkRunning();
+                statement.execute(parts[i]);
+                Path file = processResultSet(job, statement, fnResultName.apply(i));
+                if (file != null) {
+                    files.add(file);
                 }
             }
-            return resultFileList;
+            return files;
         }
-    }
-
-    @Getter
-    public static class SqlOverseer extends AbstractOverseer {
-        public SqlOverseer(long id, Instant started, RetainedStdout stdout, CompletableFuture<ExecutionOutcome> result) {
-            super(id, (stage, out) -> {}, started, null, 0, stdout, result);
-        }
-
-        @Override
-        public CompletableFuture<ExecutionOutcome> abort() {
-            return result.isDone() ? result : CompletableFuture.completedFuture(
-                    new ExecutionOutcome(Stage.ABORT, "Abort is not supported for SQL analysis", null)
-            );
-        }
-
-        @Override
-        public AnalysisRequestTypeDTO getType() {
-            return SQL;
-        }
-
     }
 }
