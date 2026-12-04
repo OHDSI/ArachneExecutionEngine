@@ -22,6 +22,7 @@
 
 package com.odysseusinc.arachne.executionengine.util;
 
+import com.odysseusinc.arachne.executionengine.config.properties.UploadArchiveLimits;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FileUtils;
 import org.springframework.http.HttpStatus;
@@ -88,6 +89,11 @@ public class AnalisysUtils {
     }
 
     public static File extractFiles(List<MultipartFile> files, String parentDir, boolean compressed) throws IOException {
+        return extractFiles(files, parentDir, compressed, UploadArchiveLimits.DEFAULTS);
+    }
+
+    public static File extractFiles(List<MultipartFile> files, String parentDir, boolean compressed,
+                                    UploadArchiveLimits limits) throws IOException {
         Path parent = Path.of(parentDir);
         Path directory = Files.createTempDirectory(parent, "exec-");
         try {
@@ -95,9 +101,7 @@ public class AnalisysUtils {
                 Path archives = Files.createTempDirectory(parent, "archives-");
                 try {
                     List<Path> staged = writeUploads(archives, files);
-                    for (Path archive : staged.stream().sorted().toList()) {
-                        ZipUtils.unzipFiles(archive.toFile(), directory.toFile());
-                    }
+                    ZipUtils.unzipFiles(staged.stream().sorted().toList(), directory, limits);
                 } finally {
                     FileUtils.deleteDirectory(archives.toFile());
                 }
