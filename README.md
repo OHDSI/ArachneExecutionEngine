@@ -30,7 +30,7 @@ docker:
       - registry.example.org:5000/ohdsi/study-r:2026q4
 ```
 
-With `MISSING` or `NEVER`, an image already available on the daemon can run without a pull. With `ALWAYS` or `FORCE`, every job needs an approved pull reference, including jobs using cached images. A denied pull fails the job during initialization. Existing image retention and pruning remain under daemon administration.
+With `MISSING` or `NEVER`, an image already available on the daemon can run without a pull. With `ALWAYS` or `FORCE`, every job needs an approved pull reference, including jobs using cached images. A denied pull fails the job during initialization. The daemon administrator manages [Docker image retention](#docker-image-retention).
 
 `docker.image.pull` - policy that defines when docker images should be pulled. The possible values are as follows:  
     `NEVER`   Never pull any images. If image does not exist in local repository, fail analysis.  
@@ -75,6 +75,35 @@ docker:
 The directory must contain the trusted daemon CA (`ca.pem`), client certificate (`cert.pem`), and client private key (`key.pem`). Use a hostname covered by the daemon certificate. The engine enables TLS verification when `docker.cert-path` (also accepted as `docker.certPath`) is set. The daemon must be able to bind-mount each job directory at `analysis.mount` and see the same files the engine stages under `analysis.dir`.
 
 You can also configure docker-java with `DOCKER_HOST`, `DOCKER_TLS_VERIFY=1`, and `DOCKER_CERT_PATH`. For the local Unix socket, keep the existing socket mount and omit the TLS settings.
+
+### Docker image retention
+
+A completed Docker R job releases its container. Its image stays in the daemon's cache for future runs. With a mutable tag, repeated pulls under `ALWAYS` or `FORCE` can leave older versions on disk. For the commands below, set `ctx` to the Docker CLI context for the engine's Unix socket or remote TLS endpoint.
+
+* **Fetch a pinned release on demand (`MISSING`).** Set `HADES_IMAGE` in the engine environment to the full `repository@sha256:digest` reference from the approved release. The configuration below makes that exact reference the default and approves it for pulling. The first job pulls it if absent and subsequent jobs reuse it. For additional releases, put their full digest references in `docker.image.allowed-pulls` and have clients submit those exact strings. Roll out a new digest explicitly when updating HADES. [Pulling by digest](https://docs.docker.com/reference/cli/docker/image/pull/#pull-an-image-by-digest-immutable-identifier)
+
+  ```yaml
+  docker:
+    image:
+      default: "${HADES_IMAGE}"
+      pull: MISSING
+  ```
+
+* **Pre-provision the release (`NEVER`).** Set the same default and change `pull` to `NEVER`. Before routing jobs, run `docker --context "$ctx" image pull "$HADES_IMAGE"` as the daemon administrator and verify it with `docker --context "$ctx" image inspect "$HADES_IMAGE"`. Use the same digest in the operator shell and engine configuration. Provision every daemon that can receive jobs, including replacements. A missing reference fails the job during initialization. Keep any required rollback digest available.
+
+**Inspect the daemon used by the engine.** Compare the context endpoint with the deployment configuration before provisioning or removing images. For a Kubernetes deployment, the Docker R daemon may be separate from the node's container runtime.
+
+```sh
+docker context inspect "$ctx" --format '{{.Endpoints.docker.Host}}'
+docker --context "$ctx" system df -v
+docker --context "$ctx" image ls --digests --no-trunc
+```
+
+Use the shared and unique size columns to estimate what removing an image could reclaim. Shared layers remain while other images reference them. Zero containers can also mean a pre-provisioned runtime is waiting for its next job. [Docker disk usage](https://docs.docker.com/reference/cli/docker/system/df/)
+
+**Retire one reference at a time on a shared daemon.** Set `retired_image` to the exact repository tag or digest being retired. Switch consumers to the replacement, let queued and running jobs finish, and confirm with other daemon users that scheduled jobs, restarts and rollbacks no longer need it. Update any engine default or pull approval that still selects the retired release so a later job cannot pull it back. Check running and stopped containers with `docker --context "$ctx" container ls -a --filter "ancestor=$retired_image"`.
+
+Once the reference is clear, run `docker --context "$ctx" image rm "$retired_image"` without force. If Docker reports a conflict, inspect the remaining references before proceeding. Recheck `docker --context "$ctx" system df -v` afterward. Avoid daemon-wide prune commands in engine job cleanup. In particular, `docker image prune -a` can remove another service's preloaded images between runs. [Image removal](https://docs.docker.com/reference/cli/docker/image/rm/) · [Image pruning scope](https://docs.docker.com/reference/cli/docker/image/prune/)
 
 ### Docker R resource limits
 
