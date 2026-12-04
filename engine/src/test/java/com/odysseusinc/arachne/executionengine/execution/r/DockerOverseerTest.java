@@ -19,6 +19,42 @@ import static org.mockito.Mockito.*;
 
 class DockerOverseerTest {
     @Test
+    void deadlineRetriesARejectedStopAfterLosingTheWaitStream() throws Exception {
+        DockerClient client = mock(DockerClient.class, RETURNS_DEEP_STUBS);
+        when(client.logContainerCmd("id")).thenReturn(mock(LogContainerCmd.class, RETURNS_SELF));
+        WaitContainerCmd wait = mock(WaitContainerCmd.class);
+        when(client.waitContainerCmd("id")).thenReturn(wait);
+        when(wait.exec(any(WaitContainerResultCallback.class)))
+                .thenThrow(new IllegalStateException("wait disconnected"));
+        when(client.inspectContainerCmd("id").exec().getState().getStatus()).thenReturn("running");
+        StopContainerCmd stop = mock(StopContainerCmd.class, RETURNS_SELF);
+        when(client.stopContainerCmd("id")).thenReturn(stop);
+        CountDownLatch retry = new CountDownLatch(1);
+        CountDownLatch confirm = new CountDownLatch(1);
+        doThrow(new InternalServerErrorException("stop rejected")).doAnswer(call -> {
+            retry.countDown();
+            assertTrue(confirm.await(10, TimeUnit.SECONDS));
+            return null;
+        }).when(stop).exec();
+
+        DockerOverseer overseer = new DockerOverseer(1, client, Instant.now(), 1, new StringBuffer(),
+                CompletableFuture.completedFuture("id"), 50, (stage, log) -> { }, "test", 1);
+        try {
+            assertTrue(retry.await(10, TimeUnit.SECONDS));
+            assertFalse(overseer.getResult().isDone());
+            overseer.abort(); // An overlapping cancel shares the deadline's in-flight stop.
+            confirm.countDown();
+            var outcome = overseer.getResult().get(4, TimeUnit.SECONDS);
+            assertEquals(Stage.EXECUTE, outcome.getStage());
+            assertEquals("Docker execution timed out after 1 s", outcome.getError());
+            verify(stop, times(2)).exec();
+        } finally {
+            confirm.countDown();
+            overseer.getExecutor().shutdownNow();
+        }
+    }
+
+    @Test
     void slowStopDoesNotBlockAbortAndFailedStopKeepsLiveContainerMonitored() throws Exception {
         DockerClient client = mock(DockerClient.class, RETURNS_DEEP_STUBS);
         when(client.logContainerCmd("id")).thenReturn(mock(LogContainerCmd.class, RETURNS_SELF));

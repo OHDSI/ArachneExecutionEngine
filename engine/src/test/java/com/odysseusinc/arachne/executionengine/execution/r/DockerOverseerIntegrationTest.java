@@ -109,7 +109,25 @@ class DockerOverseerIntegrationTest {
         assertEquals(Stage.ABORTED, outcome.getStage());
     }
 
+    @Test
+    void deadlineStopsTheContainerAndReportsAnExecutionError() throws Exception {
+        DockerOverseer overseer = runR("Sys.sleep(120)", 2);
+        String containerId = overseer.getInit().join();
+
+        ExecutionOutcome outcome = overseer.getResult().get(30, TimeUnit.SECONDS);
+
+        assertEquals(Stage.EXECUTE, outcome.getStage());
+        assertEquals("Docker execution timed out after 2 s", outcome.getError());
+        assertTrue(client.listContainersCmd().withIdFilter(List.of(containerId)).exec().isEmpty(),
+                "The workload must stop before the timeout result becomes visible");
+        assertEquals(outcome.getError(), overseer.abort().join().getError());
+    }
+
     private DockerOverseer runR(String rExpr) {
+        return runR(rExpr, TIMEOUT_SEC);
+    }
+
+    private DockerOverseer runR(String rExpr, int timeoutSec) {
         CreateContainerResponse container = client.createContainerCmd(IMAGE)
                 .withHostConfig(HostConfig.newHostConfig().withAutoRemove(true))
                 .withCmd("Rscript", "-e", rExpr)
@@ -117,7 +135,7 @@ class DockerOverseerIntegrationTest {
         startedContainers.add(container.getId());
         client.startContainerCmd(container.getId()).exec();
         return new DockerOverseer(
-                1L, client, Instant.now(), TIMEOUT_SEC, new StringBuffer(),
+                1L, client, Instant.now(), timeoutSec, new StringBuffer(),
                 CompletableFuture.completedFuture(container.getId()), UPDATE_INTERVAL_MS,
                 (stage, log) -> { }, IMAGE, KILL_TIMEOUT_SEC
         );
