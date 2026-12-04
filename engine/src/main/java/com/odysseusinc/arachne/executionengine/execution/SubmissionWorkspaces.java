@@ -24,6 +24,9 @@ import org.springframework.web.server.ResponseStatusException;
 @Slf4j
 @Component
 public class SubmissionWorkspaces {
+    public static final String EXHAUSTED = "Workspace disk or inode quota exhausted";
+    public static final String UNAVAILABLE = "Workspace quota could not be verified";
+
     private final Path root;
     private final boolean cleanup;
     private final UploadArchiveLimits archives;
@@ -75,9 +78,13 @@ public class SubmissionWorkspaces {
         throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "All workspace slots are occupied");
     }
 
+    public boolean quotasEnabled() {
+        return !slots.isEmpty();
+    }
+
     public static boolean workspaceFailure(ExecutionOutcome outcome) {
-        return outcome != null && (WorkspaceVolume.EXHAUSTED.equals(outcome.getError())
-                || WorkspaceVolume.UNAVAILABLE.equals(outcome.getError()));
+        return outcome != null && (EXHAUSTED.equals(outcome.getError())
+                || UNAVAILABLE.equals(outcome.getError()));
     }
 
     public void supervise(File workspace, Overseer job) {

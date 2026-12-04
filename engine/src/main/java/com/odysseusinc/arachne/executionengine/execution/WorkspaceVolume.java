@@ -20,12 +20,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import static com.odysseusinc.arachne.executionengine.execution.SubmissionWorkspaces.EXHAUSTED;
+import static com.odysseusinc.arachne.executionengine.execution.SubmissionWorkspaces.UNAVAILABLE;
+
 /** One dedicated bounded Linux filesystem, shared with the runtime. */
 @Slf4j
 record WorkspaceVolume(Path path, Object device) {
-    static final String EXHAUSTED = "Workspace disk or inode quota exhausted";
-    static final String UNAVAILABLE = "Workspace quota could not be verified";
-
     static WorkspaceVolume open(Path path, Path root, long maxBytes, long maxInodes) throws IOException {
         Object device = Files.getAttribute(path, "unix:dev");
         if (!Files.isDirectory(path) || device.equals(Files.getAttribute(root, "unix:dev"))

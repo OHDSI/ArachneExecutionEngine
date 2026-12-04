@@ -43,7 +43,7 @@ class TarballQuotaTest {
 
         // Model a full volume whose inodes become available as soon as cleanup removes the jail.
         var volume = spy(new WorkspaceVolume(root, Files.getAttribute(root, "unix:dev")));
-        doAnswer(call -> Files.exists(jail) ? WorkspaceVolume.EXHAUSTED : null).when(volume).failure();
+        doAnswer(call -> Files.exists(jail) ? SubmissionWorkspaces.EXHAUSTED : null).when(volume).failure();
         var workspaces = new SubmissionWorkspaces(root.toString(), true, UploadArchiveLimits.DEFAULTS,
                 List.of(), null, null);
         ReflectionTestUtils.setField(workspaces, "slots", List.of(volume));
@@ -77,6 +77,6 @@ class TarballQuotaTest {
 
         var outcome = job.getResult().get(5, TimeUnit.SECONDS);
         assertThat(jail).doesNotExist();
-        assertThat(outcome.getError()).isEqualTo(WorkspaceVolume.EXHAUSTED);
+        assertThat(outcome.getError()).isEqualTo(SubmissionWorkspaces.EXHAUSTED);
     }
 }

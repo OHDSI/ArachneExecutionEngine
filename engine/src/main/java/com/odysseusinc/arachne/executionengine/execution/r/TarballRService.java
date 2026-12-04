@@ -100,7 +100,6 @@ public class TarballRService extends RService {
             File runFile = externalJail ? jailFile : extractToTempFile(resourceLoader, "classpath:/jail.sh", "ee", ".sh");
             log.info("Execution [{}] initializing jail [{}]", id, runFile.getAbsolutePath());
             prepareEnvironmentInfoFile(file, descriptorBundle.getDescriptor());
-            prepareRprofile(file);
             envp.put(RUNTIME_ANALYSIS_ID, id.toString());
             byte[] workerEnvironment = encodeWorkerEnvironment(envp);
             String[] command = buildRuntimeCommand(runFile, file, executableFileName, descriptorBundle.getPath());
@@ -108,7 +107,17 @@ public class TarballRService extends RService {
                     .getContentAsString(StandardCharsets.UTF_8);
             ProcessBuilder pb = new ProcessBuilder(ArrayUtils.add(command, bootstrap)).directory(file).redirectErrorStream(true);
             log.info("Execution [{}] starting tarball launcher [{}]", id, runFile);
-            Process process = startLauncher(pb, workerEnvironment);
+            TarballQuotaProbe probe = workspaces.quotasEnabled() ? new TarballQuotaProbe(file.toPath()) : null;
+            Process process;
+            try {
+                prepareRprofile(file, probe);
+                process = startLauncher(pb, workerEnvironment);
+            } catch (IOException | RuntimeException e) {
+                if (probe != null) {
+                    probe.close();
+                }
+                throw e;
+            }
             String descriptorId = descriptorBundle.getDescriptor().getId();
             Overseer job = new TarballROverseer(
                     id, process, runtimeTimeOutSec, callback, updateInterval, started, descriptorId, killTimeoutSec, new RetainedStdout(resultLimits.maxStdoutChars())
@@ -116,6 +125,11 @@ public class TarballRService extends RService {
             // Removing the extracted runtime frees blocks and inodes on the job's quota volume.
             workspaces.supervise(file, job);
             return job.whenComplete((outcome, throwable) -> {
+                if (probe != null) {
+                    try (probe) {
+                        probe.apply(outcome);
+                    }
+                }
                 if (!externalJail) {
                     FileUtils.deleteQuietly(runFile);
                 }
@@ -197,10 +211,14 @@ public class TarballRService extends RService {
         }
     }
 
-    private void prepareRprofile(File workDir) throws IOException {
-        try (InputStream is = resourceLoader.getResource("classpath:/Rprofile").getInputStream()) {
-            FileUtils.copyToFile(is, new File(workDir, ".Rprofile"));
+    private void prepareRprofile(File workDir, TarballQuotaProbe probe) throws IOException {
+        String profile = resourceLoader.getResource("classpath:/Rprofile").getContentAsString(StandardCharsets.UTF_8);
+        if (probe != null) {
+            String quotaProfile = resourceLoader.getResource("classpath:/tarball-quota.R")
+                    .getContentAsString(StandardCharsets.UTF_8);
+            profile = quotaProfile.replace("@quotaMarker@", probe.filename()) + "\n" + profile;
         }
+        Files.writeString(workDir.toPath().resolve(".Rprofile"), profile);
     }
 
     private void cleanupEnv(File directory, boolean externalJail, ExecutionOutcome outcome) {
