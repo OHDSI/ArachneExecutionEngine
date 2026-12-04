@@ -21,6 +21,11 @@ public interface Overseer {
      */
     CompletableFuture<ExecutionOutcome> abort();
 
+    /** Whether post-processing can reconnect to the datasource for CDM metadata. */
+    default boolean canCollectCdmMetadata() {
+        return true;
+    }
+
     /**
      * Analysis execution type.
      */

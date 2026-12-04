@@ -162,7 +162,7 @@ public class AnalysisService {
                 if (auth instanceof AuthEffects.Cleanup) {
                     ((AuthEffects.Cleanup) auth).cleanup();
                 }
-                if (attachCdmMetadata) {
+                if (attachCdmMetadata && overseer.canCollectCdmMetadata()) {
                     attachMetadata(analysis, analysisDir);
                 }
             });
