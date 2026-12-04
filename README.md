@@ -76,6 +76,33 @@ Each Docker-hosted R analysis runs with the following limits. Set them in the en
 
 For example, `DOCKER_RESOURCES_MEMORY=16GB` and `DOCKER_RESOURCES_SWAP=2GB` request 16 GiB of RAM and a combined RAM and swap ceiling of 18 GiB. The Docker host must support the requested controls. A memory-limit kill ends the analysis with an execution error.
 
+### Tarball R resource limits
+
+Before upgrading a deployment that runs tarball R, provision a writable, delegated Linux cgroup v2 subtree. Every tarball job gets its own child cgroup, including runtime extraction, the launcher and R subprocesses. The engine sets and reads back the limits before launching the job. A missing delegation or controller prevents tarball execution. Docker R and local R have separate launch paths.
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `tarball.resources.parent` | `/sys/fs/cgroup/arachne-jobs` | Absolute path to the engine's delegated job subtree. |
+| `tarball.resources.cpus` | `1` | CPU capacity in cores, e.g. `0.5`. The kernel throttles the group above this rate. |
+| `tarball.resources.memory` | `8GB` | Hard RAM budget for the group, including charged file cache. A job-level OOM kill reports an execution error. |
+| `tarball.resources.swap` | `0B` | Additional swap available to the job. Zero disables swap. |
+| `tarball.resources.pids` | `512` | Maximum tasks in the group. Threads count toward this limit. |
+
+Use whole MiB or GiB for memory and swap so the kernel can represent the limits in pages. Size the parent for the engine and concurrent jobs. Ancestor limits still apply. The deployment must support `cgroup.kill`, memory and swap accounting, and writable `cpu`, `memory` and `pids` controllers. Keep the engine in a sibling leaf and permit it to move its launcher into each new job group. The analysis jail must hide writable cgroup files, and any custom launcher must keep workers in the inherited cgroup.
+
+For example, the following initialization runs **inside a freshly delegated subtree** with the startup shell as its only process. Set `delegation` to that subtree's mount point. The same shell must subsequently `exec` the engine so the JVM inherits the engine leaf.
+
+```sh
+set -eu
+mkdir "$delegation/engine" "$delegation/arachne-jobs"
+echo "$$" > "$delegation/engine/cgroup.procs"
+echo '+cpu +memory +pids' > "$delegation/cgroup.subtree_control"
+echo '+cpu +memory +pids' > "$delegation/arachne-jobs/cgroup.subtree_control"
+export TARBALL_RESOURCES_PARENT="$delegation/arachne-jobs"
+```
+
+With Docker or Kubernetes, arrange delegation through the host or container runtime and expose only the engine's assigned subtree for writing. The standard read-only cgroup mount in a pod cannot enforce these per-job settings. [Linux cgroup v2 delegation](https://docs.kernel.org/admin-guide/cgroup-v2.html#delegation)
+
 ### Tarball R launcher environment
 
 The host launcher starts with an engine-defined executable search path and locale. The engine sends the analysis ID, database connection and schema fields, and supported driver settings on stdin for the R worker. Request values never configure the host launcher. Docker and local R use their own runtime environments.
@@ -104,7 +131,7 @@ If TLS terminates at a reverse proxy or the engine uses HTTP on a private Kubern
 
 ### Sample options for creating a container for running locally
 
-The configuration below enables both tarball and docker execution:
+The options below assume the tarball cgroup delegation described above and enable both tarball and Docker execution.
 
     --rm                                                             // Remove on exit
     -p 127.0.0.1:8888:8888                                           // Bind the local demo to loopback
