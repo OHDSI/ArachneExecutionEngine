@@ -47,7 +47,6 @@ import java.io.BufferedWriter;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
-import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
 import java.nio.file.Path;
@@ -160,7 +159,7 @@ public class SQLService implements ExecutionService {
                     String names = resultFileList.stream().map(rf -> rf.getFileName().toString()).collect(Collectors.joining(", ", "[", "]"));
                     stdout.append("has completed correctly, result files: ").append(names);
                 } catch (IOException ex) {
-                    return error(id, callback, ex, stdout, "has failed reading file: " + ex.getMessage());
+                    return error(id, callback, ex, stdout, "could not write SQL result: ");
                 } catch (SQLException ex) {
                     job.jdbcFailure(ex);
                     job.checkRunning();
@@ -231,9 +230,7 @@ public class SQLService implements ExecutionService {
             try (ResultSet resultSet = statement.getResultSet()) {
                 if (resultSet != null) {
                     resultFile = Paths.get(resultFileName);
-                    try (PrintWriter out = new PrintWriter(new BufferedWriter(
-                            new FileWriter(resultFile.toFile(), true))
-                    )) {
+                    try (BufferedWriter out = new BufferedWriter(new FileWriter(resultFile.toFile(), true))) {
                         ResultSetMetaData metaData = resultSet.getMetaData();
                         int columnCount = metaData.getColumnCount();
                         for (int column = 1; column <= columnCount; column++) {
@@ -248,12 +245,12 @@ public class SQLService implements ExecutionService {
                             job.checkRunning();
                             for (int ii = 1; ii <= columnCount; ii++) {
                                 Object object = resultSet.getObject(ii);
-                                out.print(object);
+                                out.write(String.valueOf(object));
                                 if (ii < columnCount) {
-                                    out.print(csvSeparator);
+                                    out.write(csvSeparator);
                                 }
                             }
-                            out.print("\r\n");
+                            out.write("\r\n");
                         }
                     }
                 }

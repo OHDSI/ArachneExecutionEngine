@@ -2,8 +2,7 @@ package com.odysseusinc.arachne.executionengine.api.v1;
 
 import com.odysseusinc.arachne.executionengine.config.properties.ResultLimits;
 import com.odysseusinc.arachne.executionengine.execution.RetainedStdout;
-import com.odysseusinc.arachne.executionengine.execution.WorkspaceCleanup;
-import com.odysseusinc.arachne.executionengine.util.AnalisysUtils;
+import com.odysseusinc.arachne.executionengine.execution.SubmissionWorkspaces;
 import com.odysseusinc.arachne.executionengine.util.ResultFiles;
 import com.odysseusinc.arachne.executionengine.util.ResultSnapshots;
 import jakarta.annotation.PreDestroy;
@@ -23,18 +22,18 @@ import org.springframework.web.multipart.MultipartFile;
 public class SynchronousResultFiles {
     private final ResultSnapshots snapshots;
     private final RetainedStdout log;
-    private final WorkspaceCleanup cleanup;
+    private final SubmissionWorkspaces workspaces;
     private File workspace;
     private ResultFiles snapshot;
 
-    public SynchronousResultFiles(WorkspaceCleanup cleanup, ResultSnapshots snapshots, ResultLimits limits) {
-        this.cleanup = cleanup;
+    public SynchronousResultFiles(SubmissionWorkspaces workspaces, ResultSnapshots snapshots, ResultLimits limits) {
+        this.workspaces = workspaces;
         this.snapshots = snapshots;
         log = new RetainedStdout(limits.maxStdoutChars());
     }
 
-    public File stage(List<MultipartFile> files, String parentDir) throws IOException {
-        workspace = AnalisysUtils.extractFiles(files, parentDir, false);
+    public File stage(List<MultipartFile> files) throws IOException {
+        workspace = workspaces.stage(files, false);
         return workspace;
     }
 
@@ -60,7 +59,7 @@ public class SynchronousResultFiles {
                 snapshot.close();
             }
         } finally {
-            cleanup.release(workspace);
+            workspaces.release(workspace);
         }
     }
 }
