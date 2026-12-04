@@ -37,6 +37,10 @@ The host launcher starts with an engine-defined executable search path and local
 
 If you configure `runtimeservice.dist.jail-sh`, update that script before upgrading. The first three arguments are the job directory, entry filename, and archive. The fourth is the engine-provided Bash worker bootstrap. Preserve stdin during setup, then invoke the bootstrap **inside the isolated environment** with the R entry path as its first argument. Stdin carries UTF-8 `NAME=value` records terminated by NUL, followed by an empty record. See `jail-schroot.sh` for the supported custom launcher.
 
+The bundled Linux launcher extracts each administrator-provided archive beside the job directory. It mounts the job at `/work` in a private mount namespace. Use relative paths for submitted files and outputs. The worker has a temporary writable home and runs with the engine's numeric UID and primary GID when these are nonzero. A root engine runs R as `65534:65534`. The launcher clears inherited supplementary groups and enables Linux no-new-privileges before entering the archive. Install R packages and JDBC drivers at locations readable by the worker.
+
+For the supplied schroot launcher, configure `ee-r-env` to expose the job directory and allow the engine to start a session as its service account (as `nobody` when the engine runs as root). The environment needs Bash, GNU core utilities and util-linux `setpriv`. Configure `cleanup-schroot.sh` as its cleanup script. Custom launchers must drop privileges before invoking the bootstrap.
+
 ### Engine listener and certificate migration
 
 HTTPS is enabled by default on port 8888. Before upgrading an engine that serves HTTPS directly, provision a new private key and a certificate whose DNS names match the engine URL used by DataNode or WebAPI. Mount the certificate chain and key read-only (for example, from a Kubernetes TLS Secret) and configure the engine:

@@ -1,18 +1,24 @@
 #!/usr/bin/env bash
-set -e
+set -eu
 
-JAIL=$1
-ANALYSIS_ENTRY_FILE=$2
+job=$1
+entry=$2
+worker=$4
 
-WORKER=$4
-SESSION=$(schroot -b -c ee-r-env </dev/null)
+user=$(id -un)
+if (( EUID == 0 )); then
+    user=nobody
+    find "$job" -xdev \( -type d -o \( -type f -links 1 \) \) -exec chown -h "$user" -- {} +
+fi
+
+session=$(schroot -b -c ee-r-env </dev/null)
 analysis_status=0
-schroot -r -c "$SESSION" -u root --directory="/$JAIL" -- /usr/bin/env -i \
- PATH="$PATH" HOME=/root /bin/bash -ec "$WORKER" bash "$ANALYSIS_ENTRY_FILE" || analysis_status=$?
+schroot -r -c "$session" -u "$user" --directory="$job" -- /usr/bin/env -i \
+    PATH="$PATH" setpriv --no-new-privs /bin/bash -ec "$worker" bash "./$entry" || analysis_status=$?
 
 cleanup_status=0
-schroot -e -c "$SESSION" || cleanup_status=$?
-if [ "$analysis_status" -ne 0 ]; then
+schroot -e -c "$session" || cleanup_status=$?
+if (( analysis_status != 0 )); then
     exit "$analysis_status"
 fi
 exit "$cleanup_status"
