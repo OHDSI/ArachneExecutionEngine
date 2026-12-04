@@ -1,0 +1,33 @@
+README.md
+  s_1a7e0afbdbbf2d::t_6fa66d54e7dc0a 38-51
+engine/src/main/java/com/odysseusinc/arachne/executionengine/config/properties/DockerConnectionProperties.java
+  s_1a7e0afbdbbf2d::t_6fa66d54e7dc0a 1-18
+engine/src/main/java/com/odysseusinc/arachne/executionengine/execution/r/DockerService.java
+  s_1a7e0afbdbbf2d::t_6fa66d54e7dc0a 19,31,37,55,61,82,87,90-91,93-105
+engine/src/test/java/com/odysseusinc/arachne/executionengine/execution/r/DockerConnectionTest.java
+  s_ee3e35f298415e::t_67ae293522a88a 1-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "21a81afbb226fe8f68fe2cfaf6ca10b348a15744",
+  "prompts": {},
+  "sessions": {
+    "s_1a7e0afbdbbf2d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a237a8-800e-7c02-a725-00a192451f58",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "konstjar <user@example.com>"
+    },
+    "s_ee3e35f298415e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2409c-30a5-7a81-9019-d68f77bd911d",
+        "model": "unknown"
+      },
+      "human_author": "konstjar <user@example.com>"
+    }
+  }
+}
