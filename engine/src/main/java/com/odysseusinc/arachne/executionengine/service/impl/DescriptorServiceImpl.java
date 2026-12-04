@@ -2,6 +2,7 @@ package com.odysseusinc.arachne.executionengine.service.impl;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
+import com.odysseusinc.arachne.executionengine.config.properties.UploadArchiveLimits;
 import com.odysseusinc.arachne.executionengine.config.runtimeservice.RIsolatedRuntimeProperties;
 import com.odysseusinc.arachne.executionengine.model.descriptor.Descriptor;
 import com.odysseusinc.arachne.executionengine.model.descriptor.DescriptorBundle;
@@ -9,7 +10,6 @@ import com.odysseusinc.arachne.executionengine.model.descriptor.r.RExecutionRunt
 import com.odysseusinc.arachne.executionengine.model.descriptor.r.rEnv.REnvParseStrategy;
 import com.odysseusinc.arachne.executionengine.service.DescriptorService;
 import com.odysseusinc.arachne.executionengine.util.Streams;
-import com.odysseusinc.arachne.executionengine.util.ZipInputSubStream;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -22,6 +22,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.AbstractMap;
@@ -46,6 +47,7 @@ public class DescriptorServiceImpl implements DescriptorService {
 
     private static final JsonMapper MAPPER = JsonMapper.builderWithJackson2Defaults().build();
 
+    private final UploadArchiveLimits archiveLimits;
     private final Path archiveFolder;
     private final String defaultDescriptorFile;
     // TODO Consider replacing this flag with a dedicated logger
@@ -55,11 +57,11 @@ public class DescriptorServiceImpl implements DescriptorService {
     private volatile List<Descriptor> descriptors = Collections.emptyList();
 
     @Autowired
-    public DescriptorServiceImpl(RIsolatedRuntimeProperties rIsolatedRuntimeProps) {
+    public DescriptorServiceImpl(RIsolatedRuntimeProperties rIsolatedRuntimeProps, UploadArchiveLimits archiveLimits) {
         this(
                 new File(rIsolatedRuntimeProps.getArchiveFolder()).toPath(),
                 rIsolatedRuntimeProps.getDefaultDescriptorFile(),
-                rIsolatedRuntimeProps.isApplyRuntimeDependenciesComparisonLogic()
+                rIsolatedRuntimeProps.isApplyRuntimeDependenciesComparisonLogic(), archiveLimits
         );
     }
 
@@ -86,14 +88,20 @@ public class DescriptorServiceImpl implements DescriptorService {
     }
 
     public DescriptorServiceImpl(Path archiveFolder, boolean dependencyMatching) {
-        this(archiveFolder, null, dependencyMatching);
+        this(archiveFolder, null, dependencyMatching, UploadArchiveLimits.DEFAULTS);
+    }
+
+    public DescriptorServiceImpl(Path archiveFolder, String defaultDescriptorFile, boolean dependencyMatching) {
+        this(archiveFolder, defaultDescriptorFile, dependencyMatching, UploadArchiveLimits.DEFAULTS);
     }
 
     public DescriptorServiceImpl(
             Path archiveFolder,
             String defaultDescriptorFile,
-            boolean dependencyMatching
+            boolean dependencyMatching,
+            UploadArchiveLimits archiveLimits
     ) {
+        this.archiveLimits = archiveLimits;
         this.archiveFolder = archiveFolder;
         this.dependencyMatching = dependencyMatching;
         this.defaultDescriptorFile = defaultDescriptorFile;
@@ -199,11 +207,12 @@ public class DescriptorServiceImpl implements DescriptorService {
     }
 
     private Optional<RExecutionRuntime> getRuntime(File dir) {
+        var budget = new DescriptorScanBudget(archiveLimits);
         try (Stream<Path> paths = Files.walk(dir.toPath())) {
             return paths.map(Path::toFile).filter(file -> !file.isDirectory()).flatMap(file -> {
                 String name = file.getName();
                 try (FileInputStream is = new FileInputStream(file)) {
-                    return name.endsWith(".zip") ? extractRuntimes(name, is) : getRuntime(file.getPath(), is);
+                    return name.endsWith(".zip") ? extractRuntimes(name, is, budget) : getRuntime(file.getPath(), is);
                 } catch (IOException e) {
                     throw new RuntimeException("Error reading file [" + name + "]", e);
                 }
@@ -217,13 +226,15 @@ public class DescriptorServiceImpl implements DescriptorService {
         }
     }
 
-    private Stream<RExecutionRuntime> extractRuntimes(String zipName, FileInputStream fis) throws IOException {
+    private Stream<RExecutionRuntime> extractRuntimes(String zipName, FileInputStream fis, DescriptorScanBudget budget) throws IOException {
         Stream.Builder<RExecutionRuntime> sb = Stream.builder();
         try (ZipInputStream zis = new ZipInputStream(fis)) {
             ZipEntry entry;
             while ((entry = zis.getNextEntry()) != null) {
-                ZipInputSubStream ziss = new ZipInputSubStream(zis);
-                getRuntime(zipName + ":/" + entry.getName(), ziss).forEach(sb);
+                InputStream contents = budget.entry(zis);
+                getRuntime(zipName + ":/" + entry.getName(), contents).forEach(sb);
+                // getNextEntry() would otherwise inflate the unread tail outside the budget.
+                contents.transferTo(OutputStream.nullOutputStream());
             }
         }
         return sb.build();

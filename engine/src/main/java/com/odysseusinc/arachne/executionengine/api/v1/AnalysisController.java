@@ -60,6 +60,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 import javax.validation.Valid;
 import java.io.File;
@@ -218,6 +219,8 @@ public class AnalysisController {
                 log.info("Execution of synchronous analysis ID = {} took: {} sec", id, elapsedTime / 1000);
                 return new AnalysisRequestStatusDTO(id, overseer.getType(), overseer.getEnvironment());
             }).orElseGet(() -> new AnalysisRequestStatusDTO(id, NOT_RECOGNIZED, null));
+        } catch (ResponseStatusException rejection) {
+            throw rejection;
         } catch (Throwable e) {
             log.info("Execution [{}] init failed: ", id, e);
             return new AnalysisRequestStatusDTO(id, NOT_RECOGNIZED, ExceptionUtils.getStackTrace(e));
