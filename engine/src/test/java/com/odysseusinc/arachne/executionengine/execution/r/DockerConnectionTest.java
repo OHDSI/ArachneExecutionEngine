@@ -35,6 +35,18 @@ class DockerConnectionTest {
     }
 
     @Test
+    void plaintextTcpPreventsStartupEvenOnLoopback() {
+        new ApplicationContextRunner()
+                .withUserConfiguration(DockerService.class)
+                .withBean(DockerRegistryProperties.class, DockerRegistryProperties::new)
+                .withSystemProperties("DOCKER_CONFIG=" + directory, "DOCKER_TLS_VERIFY=0")
+                .withPropertyValues("docker.host=tcp://127.0.0.1:2376")
+                .run(context -> assertThat(context.getStartupFailure())
+                        .hasRootCauseInstanceOf(IllegalStateException.class)
+                        .hasStackTraceContaining("Docker TCP endpoints require TLS"));
+    }
+
+    @Test
     void missingPemFilesPreventClientCreationWithLegacySpringProperty() {
         new ApplicationContextRunner()
                 .withUserConfiguration(DockerService.class)

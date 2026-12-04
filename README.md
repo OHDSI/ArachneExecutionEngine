@@ -37,6 +37,8 @@ For Docker-hosted R, `runtime.timeOutSec` starts when the container starts. At t
 
 ### Connecting to a remote Docker daemon
 
+The engine requires TLS for every `tcp://` Docker endpoint, including loopback. Before upgrading a deployment that uses plaintext TCP, enable mutual TLS on the daemon and configure the engine, or switch to a local Unix socket.
+
 For a daemon configured with mutual TLS, mount the client certificate directory read-only into the engine and configure the daemon endpoint and certificate path:
 
 ```yaml

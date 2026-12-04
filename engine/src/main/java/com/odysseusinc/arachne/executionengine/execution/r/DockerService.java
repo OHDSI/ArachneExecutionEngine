@@ -88,10 +88,14 @@ public class DockerService extends RService implements AutoCloseable {
         DefaultDockerClientConfig config = builder.build();
 
         host = config.getDockerHost();
+        var tls = config.getSSLConfig();
+        if ("tcp".equalsIgnoreCase(host.getScheme()) && tls == null) {
+            throw new IllegalStateException("Docker TCP endpoints require TLS. Configure docker.cert-path "
+                    + "or set DOCKER_TLS_VERIFY=1 and DOCKER_CERT_PATH.");
+        }
         ApacheDockerHttpClient.Builder transport = new ApacheDockerHttpClient.Builder()
                 .dockerHost(host)
                 .maxConnections(50);
-        var tls = config.getSSLConfig();
         if (tls != null) {
             transport.sslConfig(() -> {
                 var context = tls.getSSLContext();
