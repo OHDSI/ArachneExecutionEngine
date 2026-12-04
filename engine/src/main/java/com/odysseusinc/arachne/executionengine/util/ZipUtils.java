@@ -30,10 +30,10 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.List;
-import java.util.zip.ZipOutputStream;
+import net.lingala.zip4j.io.outputstream.SplitOutputStream;
+import net.lingala.zip4j.io.outputstream.ZipOutputStream;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
-import net.lingala.zip4j.ZipFile;
 import net.lingala.zip4j.model.FileHeader;
 import net.lingala.zip4j.model.ZipModel;
 import net.lingala.zip4j.model.ZipParameters;
@@ -98,21 +98,32 @@ public class ZipUtils {
         return written;
     }
 
-    static void compressAndSplit(Path root, List<File> files, Path archive, Long maximumSize) throws IOException {
-        if (files.isEmpty()) {
-            try (var zip = new ZipOutputStream(Files.newOutputStream(archive))) {
-                zip.finish();
+    static void compressAndSplit(Path root, List<File> files, Path archive, Long maximumSize,
+                                 long maxArchiveBytes, ResultStaging.Lease lease) throws IOException {
+        // Keep zip4j's split stream visible to its ZIP writer so disk numbers and offsets remain correct.
+        long splitSize = maximumSize == null || files.isEmpty() ? -1 : maximumSize;
+        try (var output = new SplitOutputStream(archive.toFile(), splitSize) {
+            private long remaining = maxArchiveBytes;
+
+            @Override
+            public void write(byte[] buffer, int offset, int length) throws IOException {
+                if (length > remaining) {
+                    throw ResultSnapshots.sizeExceeded();
+                }
+                lease.reserve(length);
+                remaining -= length;
+                super.write(buffer, offset, length);
             }
-            return;
-        }
-        ZipParameters parameters = new ZipParameters();
-        parameters.setCompressionLevel(CompressionLevel.MAXIMUM);
-        parameters.setDefaultFolderPath(root.toString());
-        try (ZipFile zip = new ZipFile(archive.toFile())) {
-            if (maximumSize == null) {
-                zip.addFiles(files, parameters);
-            } else {
-                zip.createSplitZipFile(files, parameters, true, maximumSize);
+        }; var zip = new ZipOutputStream(output)) {
+            for (File file : files) {
+                ZipParameters parameters = new ZipParameters();
+                parameters.setCompressionLevel(CompressionLevel.MAXIMUM);
+                parameters.setEntrySize(Files.size(file.toPath()));
+                parameters.setLastModifiedFileTime(file.lastModified());
+                parameters.setFileNameInZip(root.relativize(file.toPath()).toString().replace(File.separatorChar, '/'));
+                zip.putNextEntry(parameters);
+                Files.copy(file.toPath(), zip);
+                zip.closeEntry();
             }
         }
     }

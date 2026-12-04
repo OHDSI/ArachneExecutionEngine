@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.util.unit.DataSize;
@@ -17,7 +18,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class ZipUtilsTest {
     private final ResultLimits limits = new ResultLimits(DataSize.ofMegabytes(1), 2, 1024, 10000, DataSize.ofMegabytes(4));
-    private final ResultSnapshots snapshots = new ResultSnapshots(limits);
+    private final ResultSnapshots snapshots;
+    @AutoClose private final ResultStaging staging;
+
+    ZipUtilsTest(@TempDir Path directory) throws IOException {
+        staging = new ResultStaging(directory, DataSize.ofMegabytes(8));
+        snapshots = new ResultSnapshots(limits, staging);
+    }
 
     @TempDir
     Path temp;

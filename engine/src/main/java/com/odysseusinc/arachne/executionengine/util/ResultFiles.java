@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.Set;
 import net.lingala.zip4j.ZipFile;
 import net.lingala.zip4j.model.FileHeader;
-import org.apache.commons.io.FileUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.util.AntPathMatcher;
 import org.springframework.web.server.ResponseStatusException;
@@ -29,6 +28,7 @@ public final class ResultFiles implements AutoCloseable {
     private static final AntPathMatcher MATCHER = new AntPathMatcher();
     private final Path staging;
     private final Path contents;
+    private final ResultStaging.Lease lease;
     private final List<String> exclusions;
     private final List<File> files = new ArrayList<>();
 
@@ -40,22 +40,23 @@ public final class ResultFiles implements AutoCloseable {
     private long zipMetadataBytesLeft;
     private boolean closed;
 
-    private ResultFiles(Path staging, String exclusions, long remaining, ResultLimits limits, Runnable release) {
+    private ResultFiles(ResultStaging.Lease lease, String exclusions, long remaining, ResultLimits limits, Runnable release) {
         this.maxFileBytes = remaining;
         this.remaining = remaining;
         zipEntriesLeft = limits.maxZipEntries();
         zipMetadataBytesLeft = limits.maxZipMetadataSize().toBytes();
         this.release = release;
-        this.staging = staging;
+        this.lease = lease;
+        this.staging = lease.directory;
         this.contents = staging.resolve("files");
         this.exclusions = Arrays.stream((exclusions == null ? "" : exclusions).split(","))
                 .map(String::trim).filter(pattern -> !pattern.isEmpty())
                 .map(pattern -> pattern.replace(File.separatorChar, '/')).toList();
     }
 
-    static ResultFiles collect(Path job, String exclusions, long remaining, ResultLimits limits, Runnable release) throws IOException {
+    static ResultFiles collect(Path job, String exclusions, long remaining, ResultLimits limits, ResultStaging.Lease lease, Runnable release) throws IOException {
         Path root = job.toAbsolutePath();
-        ResultFiles snapshot = new ResultFiles(Files.createTempDirectory("ee-results-"), exclusions, remaining, limits, release);
+        ResultFiles snapshot = new ResultFiles(lease, exclusions, remaining, limits, release);
         try (var parent = Files.newDirectoryStream(root.getParent())) {
             if (!(parent instanceof SecureDirectoryStream<Path> secure)) {
                 throw new IOException("Result collection requires a filesystem supporting secure directory streams");
@@ -66,9 +67,6 @@ public final class ResultFiles implements AutoCloseable {
             }
             snapshot.files.sort(Comparator.naturalOrder());
             return snapshot;
-        } catch (IOException | RuntimeException | Error e) {
-            FileUtils.deleteQuietly(snapshot.staging.toFile());
-            throw e;
         }
     }
 
@@ -102,6 +100,7 @@ public final class ResultFiles implements AutoCloseable {
                         if (count > remaining) {
                             throw ResultSnapshots.sizeExceeded();
                         }
+                        lease.reserve(count);
                         output.write(buffer, 0, count);
                         remaining -= count;
                     }
@@ -159,12 +158,25 @@ public final class ResultFiles implements AutoCloseable {
             List<String> remove = zip.getFileHeaders().stream().filter(this::excludedHeader)
                     .map(FileHeader::getFileName).toList();
             if (!remove.isEmpty()) {
+                // zip4j rewrites retained raw entries to a sibling file, then regenerates its directory.
+                // Budget for the input span, UTF-8 re-encoding (up to 3 bytes per original byte),
+                // and ZIP64 extra fields/footer before it creates that temporary copy.
+                long scratch = Math.addExact(fileSize, Math.addExact(3 * metadataBytes,
+                        128L * (zip.getFileHeaders().size() + 1L)));
+                lease.reserve(scratch);
                 zip.removeFiles(remove);
+                long retainedBytes = Files.size(copy);
+                lease.refund(scratch - retainedBytes + fileSize);
                 if (zip.getFileHeaders().stream().anyMatch(this::excludedHeader)) {
                     throw new IOException("Unable to apply result exclusions to archive");
                 }
             }
         }
+    }
+
+    public void writeStdout(byte[] bytes) throws IOException {
+        lease.reserve(bytes.length);
+        Files.write(stdoutPath(), bytes);
     }
 
     public Path stdoutPath() {
@@ -177,17 +189,9 @@ public final class ResultFiles implements AutoCloseable {
 
     public List<File> compress(String archiveName, Long maximumSize) throws IOException {
         Path output = Files.createDirectory(staging.resolve("archive"));
-        ZipUtils.compressAndSplit(contents, files, output.resolve(archiveName), maximumSize);
+        ZipUtils.compressAndSplit(contents, files, output.resolve(archiveName), maximumSize, maxFileBytes, lease);
         try (var parts = Files.list(output)) {
-            List<File> archives = parts.sorted().map(Path::toFile).toList();
-            long available = maxFileBytes;
-            for (File part : archives) {
-                available -= Files.size(part.toPath());
-                if (available < 0) {
-                    throw ResultSnapshots.sizeExceeded();
-                }
-            }
-            return archives;
+            return parts.sorted().map(Path::toFile).toList();
         }
     }
 
@@ -196,7 +200,7 @@ public final class ResultFiles implements AutoCloseable {
         if (!closed) {
             closed = true;
             try {
-                FileUtils.deleteQuietly(staging.toFile());
+                lease.close();
             } finally {
                 release.run();
             }

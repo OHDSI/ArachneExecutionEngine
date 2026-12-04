@@ -12,7 +12,8 @@ import org.springframework.context.ApplicationContext;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest(classes = ExecutionEngineStarter.class, webEnvironment = SpringBootTest.WebEnvironment.NONE,
-        properties = {"runtime.local=true", "docker.enable=true"})
+        properties = {"runtime.local=true", "docker.enable=true",
+                "submission.results.staging-directory=target/local-runtime-test-staging"})
 class LocalRuntimeConfigurationTest {
     @Autowired private ApplicationContext context;
     @Autowired private AnalysisService analyses;

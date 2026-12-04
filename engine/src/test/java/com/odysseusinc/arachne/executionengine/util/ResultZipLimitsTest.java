@@ -9,6 +9,7 @@ import java.util.zip.ZipOutputStream;
 import net.lingala.zip4j.model.Zip4jConfig;
 import net.lingala.zip4j.model.ZipModel;
 import net.lingala.zip4j.model.ZipParameters;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.http.HttpStatus;
@@ -21,6 +22,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 class ResultZipLimitsTest {
+    @AutoClose private final ResultStaging staging;
+
+    ResultZipLimitsTest(@TempDir Path directory) throws IOException {
+        staging = new ResultStaging(directory, DataSize.ofMegabytes(8));
+    }
+
     @TempDir
     Path job;
 
@@ -75,7 +82,7 @@ class ResultZipLimitsTest {
     }
 
     private ResultSnapshots snapshots(int entries, long bytes) {
-        return new ResultSnapshots(new ResultLimits(DataSize.ofMegabytes(1), 1, 128, entries, DataSize.ofBytes(bytes)));
+        return new ResultSnapshots(new ResultLimits(DataSize.ofMegabytes(1), 1, 128, entries, DataSize.ofBytes(bytes)), staging);
     }
 
     private void assertRejected(ResultSnapshots limits) {

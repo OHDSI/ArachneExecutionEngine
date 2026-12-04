@@ -7,10 +7,13 @@ import com.odysseusinc.arachne.executionengine.execution.AnalysisService;
 import com.odysseusinc.arachne.executionengine.execution.CallbackService;
 import com.odysseusinc.arachne.executionengine.execution.SubmissionWorkspaces;
 import com.odysseusinc.arachne.executionengine.util.ResultSnapshots;
+import com.odysseusinc.arachne.executionengine.util.ResultStaging;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.zip.ZipFile;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -26,7 +29,13 @@ import static org.mockito.Mockito.mock;
 
 class ResultDeliveryTest {
     private final ResultLimits limits = new ResultLimits(DataSize.ofMegabytes(1), 2, 1024, 10000, DataSize.ofMegabytes(4));
-    private final ResultSnapshots snapshots = new ResultSnapshots(limits);
+    private final ResultSnapshots snapshots;
+    @AutoClose private final ResultStaging staging;
+
+    ResultDeliveryTest(@TempDir Path directory) throws IOException {
+        staging = new ResultStaging(directory, DataSize.ofMegabytes(8));
+        snapshots = new ResultSnapshots(limits, staging);
+    }
 
     @TempDir
     Path parent;
