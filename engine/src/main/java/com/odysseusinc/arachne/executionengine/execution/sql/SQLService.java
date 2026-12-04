@@ -162,6 +162,7 @@ public class SQLService implements ExecutionService {
                 } catch (IOException ex) {
                     return error(id, callback, ex, stdout, "has failed reading file: " + ex.getMessage());
                 } catch (SQLException ex) {
+                    job.jdbcFailure(ex);
                     job.checkRunning();
                     return error(id, callback, ex, stdout, "has failed executing query: " + ex.getMessage());
                 } finally {
@@ -170,6 +171,7 @@ public class SQLService implements ExecutionService {
             }
             return new ExecutionOutcome(Stage.COMPLETED, null, stdout.toString());
         } catch (SQLException ex) {
+            job.jdbcFailure(ex);
             if (job.isStopped()) {
                 return new ExecutionOutcome(Stage.EXECUTE, "SQL execution stopped", stdout.toString());
             }

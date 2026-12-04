@@ -8,6 +8,7 @@ import com.odysseusinc.arachne.executionengine.execution.RetainedStdout;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.sql.SQLTimeoutException;
 import java.time.Instant;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
@@ -34,6 +35,7 @@ final class SqlJob extends AbstractOverseer implements Runnable {
     private Statement statement;
     private volatile ExecutionOutcome stopped;
     private boolean finished;
+    private volatile boolean datasourceAvailable;
 
     SqlJob(long id, RetainedStdout stdout, ThreadPoolTaskExecutor workers, ScheduledExecutorService timer,
            int timeoutSeconds) {
@@ -97,6 +99,7 @@ final class SqlJob extends AbstractOverseer implements Runnable {
                     synchronized (this) {
                         if (stopped == null && !finished) {
                             connection = candidate;
+                            datasourceAvailable = true;
                             login.complete(null);
                             return;
                         }
@@ -139,6 +142,18 @@ final class SqlJob extends AbstractOverseer implements Runnable {
 
     synchronized void clearStatement() {
         statement = null;
+    }
+
+    void jdbcFailure(SQLException error) {
+        String state = error.getSQLState();
+        if (error instanceof SQLTimeoutException || (state != null && state.startsWith("08"))) {
+            datasourceAvailable = false;
+        }
+    }
+
+    @Override
+    public boolean canCollectCdmMetadata() {
+        return !isStopped() && datasourceAvailable;
     }
 
     boolean isStopped() {

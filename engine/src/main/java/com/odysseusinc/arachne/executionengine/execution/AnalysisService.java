@@ -162,10 +162,7 @@ public class AnalysisService {
                 if (auth instanceof AuthEffects.Cleanup) {
                     ((AuthEffects.Cleanup) auth).cleanup();
                 }
-                // Failed SQL jobs must not open another connection to the datasource during finalization.
-                boolean sqlFailed = overseer.getType() == AnalysisRequestTypeDTO.SQL
-                        && (outcome == null || !Stage.COMPLETED.equals(outcome.getStage()));
-                if (attachCdmMetadata && !sqlFailed) {
+                if (attachCdmMetadata && overseer.canCollectCdmMetadata()) {
                     attachMetadata(analysis, analysisDir);
                 }
             });
