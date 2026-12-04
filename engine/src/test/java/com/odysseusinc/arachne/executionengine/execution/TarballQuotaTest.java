@@ -5,6 +5,7 @@ import com.odysseusinc.arachne.executionengine.config.properties.ResultLimits;
 import com.odysseusinc.arachne.executionengine.config.properties.UploadArchiveLimits;
 import com.odysseusinc.arachne.executionengine.config.runtimeservice.RIsolatedRuntimeProperties;
 import com.odysseusinc.arachne.executionengine.execution.r.TarballRService;
+import com.odysseusinc.arachne.executionengine.execution.r.TarballResourceLimits;
 import com.odysseusinc.arachne.executionengine.model.descriptor.Descriptor;
 import com.odysseusinc.arachne.executionengine.model.descriptor.DescriptorBundle;
 import com.odysseusinc.arachne.executionengine.service.DescriptorService;
@@ -24,6 +25,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.util.unit.DataSize;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
@@ -60,6 +62,7 @@ class TarballQuotaTest {
                 .thenReturn(new DescriptorBundle("unused.tar.gz", descriptor));
 
         var service = new TarballRService();
+        ReflectionTestUtils.setField(service, "resources", mock(TarballResourceLimits.class, RETURNS_DEEP_STUBS));
         ReflectionTestUtils.setField(service, "workspaces", workspaces);
         ReflectionTestUtils.setField(service, "rIsolatedRuntimeProps", runtime);
         ReflectionTestUtils.setField(service, "descriptorService", descriptors);

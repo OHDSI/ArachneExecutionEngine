@@ -40,6 +40,7 @@ import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.stereotype.Service;
 
@@ -50,6 +51,7 @@ import java.io.FileWriter;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintWriter;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
@@ -64,6 +66,7 @@ import java.util.stream.Stream;
 
 
 @Service
+@EnableConfigurationProperties(TarballResourceLimits.class)
 @ConditionalOnProperty(name = "runtime.local", havingValue = "false", matchIfMissing = true)
 @Slf4j
 public class TarballRService extends RService {
@@ -75,6 +78,9 @@ public class TarballRService extends RService {
             "DBMS_USERNAME", "DBMS_PASSWORD", "DBMS_TYPE", "CONNECTION_STRING", "DBMS_SCHEMA",
             "TARGET_SCHEMA", "RESULT_SCHEMA", "COHORT_TARGET_TABLE", "JDBC_DRIVER_PATH", "IMPALA_DRIVER_PATH",
             "BQ_KEYFILE");
+
+    @Autowired
+    private TarballResourceLimits resources;
 
     @Autowired
     private DescriptorService descriptorService;
@@ -93,11 +99,14 @@ public class TarballRService extends RService {
         Long id = analysis.getId();
         String executableFileName = analysis.getExecutableFileName();
 
+        File jailFile = new File(rIsolatedRuntimeProps.getJailSh());
+        boolean externalJail = jailFile.isFile();
+        File runFile = null;
+        TarballQuotaProbe probe = null;
+        TarballCgroup group = null;
         try {
             Instant started = Instant.now();
-            File jailFile = new File(rIsolatedRuntimeProps.getJailSh());
-            boolean externalJail = jailFile.isFile();
-            File runFile = externalJail ? jailFile : extractToTempFile(resourceLoader, "classpath:/jail.sh", "ee", ".sh");
+            runFile = externalJail ? jailFile : extractToTempFile(resourceLoader, "classpath:/jail.sh", "ee", ".sh");
             log.info("Execution [{}] initializing jail [{}]", id, runFile.getAbsolutePath());
             prepareEnvironmentInfoFile(file, descriptorBundle.getDescriptor());
             envp.put(RUNTIME_ANALYSIS_ID, id.toString());
@@ -106,42 +115,51 @@ public class TarballRService extends RService {
             String bootstrap = resourceLoader.getResource("classpath:/tarball-worker.sh")
                     .getContentAsString(StandardCharsets.UTF_8);
             ProcessBuilder pb = new ProcessBuilder(ArrayUtils.add(command, bootstrap)).directory(file).redirectErrorStream(true);
+            probe = workspaces.quotasEnabled() ? new TarballQuotaProbe(file.toPath()) : null;
+            prepareRprofile(file, probe);
+            group = resources.createGroup();
+            group.attach(pb);
             log.info("Execution [{}] starting tarball launcher [{}]", id, runFile);
-            TarballQuotaProbe probe = workspaces.quotasEnabled() ? new TarballQuotaProbe(file.toPath()) : null;
-            Process process;
-            try {
-                prepareRprofile(file, probe);
-                process = startLauncher(pb, workerEnvironment);
-            } catch (IOException | RuntimeException e) {
-                if (probe != null) {
-                    probe.close();
-                }
-                throw e;
-            }
+            Process process = startLauncher(pb, workerEnvironment);
             String descriptorId = descriptorBundle.getDescriptor().getId();
             Overseer job = new TarballROverseer(
                     id, process, runtimeTimeOutSec, callback, updateInterval, started, descriptorId, killTimeoutSec, new RetainedStdout(resultLimits.maxStdoutChars())
             );
             // Removing the extracted runtime frees blocks and inodes on the job's quota volume.
             workspaces.supervise(file, job);
+            TarballCgroup jobGroup = group;
+            TarballQuotaProbe jobProbe = probe;
+            File temporaryScript = externalJail ? null : runFile;
             return job.whenComplete((outcome, throwable) -> {
-                if (probe != null) {
-                    try (probe) {
-                        probe.apply(outcome);
+                try (jobProbe) {
+                    if (jobProbe != null) {
+                        jobProbe.apply(outcome);
                     }
+                    jobGroup.finish(outcome, killTimeoutSec);
+                    cleanupEnv(file, externalJail, outcome);
+                } catch (IOException e) {
+                    throw new UncheckedIOException("Cannot release tarball R cgroup", e);
+                } finally {
+                    FileUtils.deleteQuietly(temporaryScript);
                 }
-                if (!externalJail) {
-                    FileUtils.deleteQuietly(runFile);
-                }
-                cleanupEnv(file, externalJail, outcome);
             });
-
-        } catch (IOException ex) {
-            log.error("Execution [{}] error building runtime command", id, ex);
-            throw new RuntimeException(ex.getMessage(), ex);
+        } catch (IOException | RuntimeException e) {
+            if (probe != null) {
+                probe.close();
+            }
+            if (!externalJail) {
+                FileUtils.deleteQuietly(runFile);
+            }
+            if (group != null) {
+                try {
+                    group.finish(null, killTimeoutSec);
+                } catch (IOException cleanup) {
+                    e.addSuppressed(cleanup);
+                }
+            }
+            throw new IllegalStateException("Cannot launch tarball R: " + e.getMessage(), e);
         }
     }
-
 
     static byte[] encodeWorkerEnvironment(Map<String, String> environment) {
         var bytes = new ByteArrayOutputStream();

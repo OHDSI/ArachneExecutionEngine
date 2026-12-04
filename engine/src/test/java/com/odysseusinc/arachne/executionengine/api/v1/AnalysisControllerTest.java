@@ -29,6 +29,9 @@ import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisReques
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisSyncRequestDTO;
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.DataSourceUnsecuredDTO;
 import com.odysseusinc.arachne.executionengine.ExecutionEngineStarter;
+import com.odysseusinc.arachne.executionengine.execution.r.TarballResourceLimits;
+import org.mockito.Answers;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -62,6 +65,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 @TestPropertySource(locations = "classpath:application-test.properties")
 @SpringBootTest(classes = ExecutionEngineStarter.class, webEnvironment = SpringBootTest.WebEnvironment.DEFINED_PORT, properties = "classpath:application-test.properties")
 public class AnalysisControllerTest {
+    // This HTTP dispatch test runs without a Linux cgroup delegation.
+    @MockitoBean(answers = Answers.RETURNS_DEEP_STUBS)
+    private TarballResourceLimits tarballLimits;
+
     private final static Logger log = LoggerFactory.getLogger(AnalysisControllerTest.class);
     @Value("${server.port}")
     private Integer serverPort;
