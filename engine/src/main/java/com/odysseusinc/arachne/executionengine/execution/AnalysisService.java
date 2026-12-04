@@ -89,6 +89,8 @@ public class AnalysisService {
     @Autowired
     private CallbackService callbackService;
     @Autowired
+    private WorkspaceCleanup workspaceCleanup;
+    @Autowired
     private DriverLocations drivers;
     @Autowired
     private RRuntime rRuntime;
@@ -119,6 +121,7 @@ public class AnalysisService {
     ) {
         Validate.notNull(analysis, "analysis can't be null");
 
+        Objects.requireNonNull(analysis.getId(), "Missing analysis id");
         String executableFileName = analysis.getExecutableFileName();
         String fileExtension = Files.getFileExtension(executableFileName).toLowerCase();
 
@@ -141,7 +144,16 @@ public class AnalysisService {
                 String newUrl = ((AuthEffects.ModifyUrl) auth).getNewUrl();
                 dataSource.setConnectionString(newUrl);
             }
-            return executionService.analyze(analysis, analysisDir, callback, updateInterval, auth).whenComplete((outcome, throwable) -> {
+            Overseer overseer;
+            try {
+                overseer = executionService.analyze(analysis, analysisDir, callback, updateInterval, auth);
+            } catch (RuntimeException e) {
+                if (auth instanceof AuthEffects.Cleanup cleanup) {
+                    cleanup.cleanup();
+                }
+                throw e;
+            }
+            return overseer.whenComplete((outcome, throwable) -> {
                 if (auth instanceof AuthEffects.Cleanup) {
                     ((AuthEffects.Cleanup) auth).cleanup();
                 }
@@ -207,30 +219,44 @@ public class AnalysisService {
     public AnalysisRequestStatusDTO analyze(
             AnalysisRequestDTO analysis, File analysisDir, Boolean compressedResult, Boolean attachCdmMetadata, Long chunkSize
     ) {
-        String password = analysis.getCallbackPassword();
         BiConsumer<String, String> callback = (stage, log) -> callbackService.updateAnalysisStatus(analysis, stage, log);
+        Optional<Overseer> submitted;
         try {
-            return analyze(analysis, analysisDir, attachCdmMetadata, callback, submissionUpdateInterval).map(overseer -> {
-                overseer.whenComplete((outcome, throwable) -> {
-                    log.info("Execution [{}] completed, sending results...", analysis.getId());
-                    AnalysisResultDTO result = buildResult(analysis, outcome, throwable);
-                    String url = analysis.getResultCallback();
-                    try (AutoCloseWrapper<List<FileSystemResource>> results = callbackService.packResults(analysis, analysisDir, compressedResult, chunkSize)) {
-                        callbackService.sendResults(result, results.getValue(), url, password);
-                    } catch (IOException | RuntimeException exception) {
-                        result.setError("Error processing result files: " + exception.getMessage());
-                        result.setStatus(AnalysisResultStatusDTO.FAILED);
-                        callbackService.sendResults(result, null, url, password);
-                    }
-                });
-                return new AnalysisRequestStatusDTO(analysis.getId(), overseer.getType(), overseer.getEnvironment());
-            }).orElseGet(() -> {
-                log.info("Execution [{}] runtime file type is not recognized.", analysis.getId());
-                return new AnalysisRequestStatusDTO(analysis.getId(), NOT_RECOGNIZED, null);
-            });
+            submitted = analyze(analysis, analysisDir, attachCdmMetadata, callback, submissionUpdateInterval);
         } catch (Throwable e) {
             log.error("Execution [{}] init failed", analysis.getId(), e);
+            workspaceCleanup.release(analysisDir);
             return new AnalysisRequestStatusDTO(analysis.getId(), NOT_RECOGNIZED, null);
+        }
+        if (submitted.isEmpty()) {
+            log.info("Execution [{}] runtime file type is not recognized.", analysis.getId());
+            workspaceCleanup.release(analysisDir);
+            return new AnalysisRequestStatusDTO(analysis.getId(), NOT_RECOGNIZED, null);
+        }
+
+        Overseer overseer = submitted.get();
+        overseer.whenComplete((outcome, throwable) -> {
+            try {
+                log.info("Execution [{}] completed, sending results...", analysis.getId());
+                AnalysisResultDTO result = buildResult(analysis, outcome, throwable);
+                deliverResults(analysis, analysisDir, compressedResult, chunkSize, result);
+            } finally {
+                workspaceCleanup.release(analysisDir);
+            }
+        });
+        return new AnalysisRequestStatusDTO(analysis.getId(), overseer.getType(), overseer.getEnvironment());
+    }
+
+    private void deliverResults(AnalysisRequestDTO analysis, File analysisDir, boolean compressedResult,
+                                Long chunkSize, AnalysisResultDTO result) {
+        String url = analysis.getResultCallback();
+        String password = analysis.getCallbackPassword();
+        try (AutoCloseWrapper<List<FileSystemResource>> results = callbackService.packResults(analysis, analysisDir, compressedResult, chunkSize)) {
+            callbackService.sendResults(result, results.getValue(), url, password);
+        } catch (IOException | RuntimeException exception) {
+            result.setError("Error processing result files: " + exception.getMessage());
+            result.setStatus(AnalysisResultStatusDTO.FAILED);
+            callbackService.sendResults(result, null, url, password);
         }
     }
 

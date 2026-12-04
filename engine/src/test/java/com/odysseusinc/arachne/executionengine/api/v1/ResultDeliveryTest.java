@@ -4,12 +4,15 @@ import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisReques
 import com.odysseusinc.arachne.executionengine.config.properties.UploadArchiveLimits;
 import com.odysseusinc.arachne.executionengine.execution.AnalysisService;
 import com.odysseusinc.arachne.executionengine.execution.CallbackService;
+import com.odysseusinc.arachne.executionengine.execution.WorkspaceCleanup;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.zip.ZipFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpEntity;
@@ -29,7 +32,7 @@ class ResultDeliveryTest {
         request.setId(1L);
         request.setResultExclusions("omit.csv");
         var callback = new CallbackService();
-        var responseFiles = new SynchronousResultFiles();
+        var responseFiles = new SynchronousResultFiles(new WorkspaceCleanup(true));
         Path stagedFile;
         try {
             var controller = new AnalysisController(mock(AnalysisService.class), callback, null,
@@ -48,6 +51,7 @@ class ResultDeliveryTest {
         } finally {
             responseFiles.close();
         }
+        assertThat(parent).isEmptyDirectory();
         assertThat(stagedFile).doesNotExist();
         assertThat(responseFiles.stdout()).doesNotExist();
 
@@ -62,5 +66,29 @@ class ResultDeliveryTest {
             assertThat(zip.size()).isOne();
             assertThat(zip.getEntry("keep.csv")).isNotNull();
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void requestTeardownHonorsWorkspaceRetentionAndPreservesSiblings(boolean cleanup) throws Exception {
+        Path sibling = Files.createDirectory(parent.resolve("other-job"));
+        Path marker = Files.writeString(sibling.resolve("result.txt"), "keep");
+        var response = new SynchronousResultFiles(new WorkspaceCleanup(cleanup));
+        Path workspace;
+        Path snapshot;
+        try {
+            workspace = response.stage(List.of(new MockMultipartFile("file", "input.csv", null, new byte[]{42})),
+                    parent.toString()).toPath();
+            Files.createSymbolicLink(workspace.resolve("link"), sibling);
+            snapshot = response.collect(null).getFirst().toPath();
+            assertThat(workspace.resolve("input.csv")).isRegularFile();
+            assertThat(snapshot).hasBinaryContent(new byte[]{42});
+        } finally {
+            response.close();
+        }
+        assertThat(Files.exists(workspace)).isEqualTo(!cleanup);
+        assertThat(marker).hasContent("keep");
+        assertThat(snapshot).doesNotExist();
+        assertThat(response.stdout()).doesNotExist();
     }
 }
