@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.zip.ZipFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpEntity;
 import org.springframework.mock.web.MockMultipartFile;
@@ -28,14 +29,27 @@ class ResultDeliveryTest {
         request.setId(1L);
         request.setResultExclusions("omit.csv");
         var callback = new CallbackService();
-        var controller = new AnalysisController(mock(AnalysisService.class), callback, null, UploadArchiveLimits.DEFAULTS);
-        ReflectionTestUtils.setField(controller, "analysisParentDir", parent.toString());
-        var sync = controller.analyzeSync(request, List.of(
-                new MockMultipartFile("file", "keep.csv", null, new byte[]{42}),
-                new MockMultipartFile("file", "omit.csv", null, new byte[]{24})));
-        var parts = sync.getBody().get("file");
-        assertThat(parts).hasSize(1);
-        assertThat(((Resource) ((HttpEntity<?>) parts.getFirst()).getBody()).getFilename()).isEqualTo("keep.csv");
+        var responseFiles = new SynchronousResultFiles();
+        Path stagedFile;
+        try {
+            var controller = new AnalysisController(mock(AnalysisService.class), callback, null,
+                    UploadArchiveLimits.DEFAULTS, responseFiles);
+            ReflectionTestUtils.setField(controller, "analysisParentDir", parent.toString());
+            var sync = controller.analyzeSync(request, List.of(
+                    new MockMultipartFile("file", "keep.csv", null, new byte[]{42}),
+                    new MockMultipartFile("file", "omit.csv", null, new byte[]{24})));
+            var parts = sync.getBody().get("file");
+            assertThat(parts).hasSize(1);
+            var file = (FileSystemResource) ((HttpEntity<?>) parts.getFirst()).getBody();
+            assertThat(file.getFilename()).isEqualTo("keep.csv");
+            stagedFile = file.getFile().toPath();
+            assertThat(stagedFile).hasBinaryContent(new byte[]{42});
+            assertThat(responseFiles.stdout()).isRegularFile();
+        } finally {
+            responseFiles.close();
+        }
+        assertThat(stagedFile).doesNotExist();
+        assertThat(responseFiles.stdout()).doesNotExist();
 
         Path job = Files.createDirectory(parent.resolve("callback"));
         Files.write(job.resolve("keep.csv"), new byte[]{42});
