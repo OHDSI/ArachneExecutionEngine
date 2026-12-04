@@ -149,8 +149,10 @@ The engine stages a private copy of the selected files for delivery. Allow space
 | `submission.results.max-size` | `1GB` (1 GiB) | Combined bytes of selected files and retained UTF-8 stdout per delivery. Both the input to compression and the resulting ZIP parts must fit. |
 | `submission.results.max-concurrent-snapshots` | `4` | Shared across synchronous downloads and plain or compressed callbacks. A slot stays occupied through delivery, including callback retries. |
 | `submission.results.max-stdout-chars` | `65536` | Maximum UTF-16 code units retained per job log. When the prefix fills, a truncation marker is included within the limit. The analysis continues. |
+| `submission.results.max-zip-entries` | `10000` | Total entries across selected result ZIPs, counted before filtering excluded entries. |
+| `submission.results.max-zip-metadata-size` | `4MB` (4 MiB) | Total bytes from the start of each selected ZIP’s central directory to the end of its file, including ZIP64 end records and archive comments. |
 
-All three values must be positive. The engine checks result size when collecting the completed workspace. Size the analysis volume separately for files produced while jobs run. A synchronous request receives HTTP 413 if its result exceeds the size limit, or HTTP 503 if every snapshot slot is occupied. Asynchronous callers receive a `FAILED` result callback with the reason and no files in either case.
+All limits must be positive. Exceeding either ZIP metadata limit follows the same failure and cleanup behavior as exceeding the result size limit. The engine checks result size when collecting the completed workspace. Size the analysis volume separately for files produced while jobs run. A synchronous request receives HTTP 413 if its result exceeds the size limit, or HTTP 503 if every snapshot slot is occupied. Asynchronous callers receive a `FAILED` result callback with the reason and no files in either case.
 
 
 ### Verifying the configuration

@@ -16,7 +16,7 @@ class ResultSnapshotsTest {
     @TempDir
     Path job;
 
-    private final ResultSnapshots snapshots = new ResultSnapshots(new ResultLimits(DataSize.ofBytes(10), 1, 128));
+    private final ResultSnapshots snapshots = new ResultSnapshots(new ResultLimits(DataSize.ofBytes(10), 1, 128, 10000, DataSize.ofMegabytes(4)));
 
     @Test
     void countsFilesAndStdoutTogetherAndReleasesCapacityOnFailure() throws Exception {

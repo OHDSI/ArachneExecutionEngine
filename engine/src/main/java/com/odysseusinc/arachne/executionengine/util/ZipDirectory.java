@@ -16,10 +16,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import static java.util.zip.ZipFile.ENDHDR;
+import static java.util.zip.ZipFile.ENDOFF;
 import static java.util.zip.ZipFile.ENDSIG;
+import static java.util.zip.ZipFile.ENDSIZ;
 import static java.util.zip.ZipFile.ENDTOT;
 
-/** Reads the entry count before zip4j allocates a FileHeader for every central-directory record. */
+/** Reads the ZIP footer before zip4j allocates the central-directory model. */
 final class ZipDirectory {
     private static final int MAX_COMMENT = 0xffff;
     private static final int ZIP64_LOCATOR_SIZE = 20;
@@ -33,7 +35,7 @@ final class ZipDirectory {
         long lastPartSize = parts == null ? archive.length() : parts[parts.length - 1].length();
         try (RandomAccessFile file = parts == null ? new RandomAccessFile(archive, "r")
                 : new NumberedSplitRandomAccessFile(archive, "r", parts)) {
-            long count = entryCount(file, lastPartStart, lastPartSize);
+            long count = readDirectory(file, lastPartStart, lastPartSize).entries();
             if (count > entriesLeft) {
                 throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE, "ZIP entry limit exceeded");
             }
@@ -49,7 +51,24 @@ final class ZipDirectory {
         }
     }
 
-    private static long entryCount(RandomAccessFile file, long lastPartStart, long lastPartSize) throws IOException {
+    record Directory(long entries, long offset, long declaredSize, long end) {
+        long metadataBytes(long fileSize) throws ZipException {
+            if (offset < 0 || offset > end || declaredSize < 0 || declaredSize > end - offset) {
+                throw new ZipException("Invalid ZIP central directory bounds");
+            }
+            // Charge the physical span, including the footer, comment and any ZIP64 extensible data.
+            return fileSize - offset;
+        }
+    }
+
+    /** Result filtering operates on an immutable, single staged .zip file. */
+    static Directory inspect(File archive) throws IOException {
+        try (RandomAccessFile file = new RandomAccessFile(archive, "r")) {
+            return readDirectory(file, 0, file.length());
+        }
+    }
+
+    private static Directory readDirectory(RandomAccessFile file, long lastPartStart, long lastPartSize) throws IOException {
         int length = (int) Math.min(lastPartSize, ENDHDR + MAX_COMMENT + ZIP64_LOCATOR_SIZE);
         long start = lastPartStart + lastPartSize - length;
         ByteBuffer tail = read(file, start, length);
@@ -58,15 +77,17 @@ final class ZipDirectory {
                 int locator = end - ZIP64_LOCATOR_SIZE;
                 if (locator >= 0 && tail.getInt(locator) == HeaderSignature.ZIP64_END_CENTRAL_DIRECTORY_LOCATOR.getValue()) {
                     long offset = tail.getLong(locator + 8);
-                    return zip64EntryCount(file, offset, start + locator);
+                    return readZip64Directory(file, offset, start + locator);
                 }
-                return Short.toUnsignedInt(tail.getShort(end + ENDTOT));
+                return new Directory(Short.toUnsignedInt(tail.getShort(end + ENDTOT)),
+                        Integer.toUnsignedLong(tail.getInt(end + ENDOFF)),
+                        Integer.toUnsignedLong(tail.getInt(end + ENDSIZ)), start + end);
             }
         }
         throw new ZipException("Missing ZIP central directory");
     }
 
-    private static long zip64EntryCount(RandomAccessFile file, long offset, long locator) throws IOException {
+    private static Directory readZip64Directory(RandomAccessFile file, long offset, long locator) throws IOException {
         if (offset < 0 || offset > locator - ZIP64_END_SIZE) {
             throw new ZipException("Invalid ZIP64 directory offset");
         }
@@ -77,7 +98,7 @@ final class ZipDirectory {
                 || size < ZIP64_END_SIZE - 12 || size > locator - offset - 12 || count < 0) {
             throw new ZipException("Invalid ZIP64 central directory");
         }
-        return count;
+        return new Directory(count, end.getLong(48), end.getLong(40), offset);
     }
 
     private static ByteBuffer read(RandomAccessFile file, long offset, int length) throws IOException {

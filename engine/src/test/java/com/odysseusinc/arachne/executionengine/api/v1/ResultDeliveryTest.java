@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 class ResultDeliveryTest {
-    private final ResultLimits limits = new ResultLimits(DataSize.ofMegabytes(1), 2, 1024);
+    private final ResultLimits limits = new ResultLimits(DataSize.ofMegabytes(1), 2, 1024, 10000, DataSize.ofMegabytes(4));
     private final ResultSnapshots snapshots = new ResultSnapshots(limits);
 
     @TempDir
