@@ -233,13 +233,19 @@ cp $SPARK_PATH/*.jar $BUILD_PATH/spark/
 sudo chmod +x $BUILD_PATH/root/install_packages.sh
 sudo chroot $BUILD_PATH /root/install_packages.sh $CRAN_DIST $CRAN_URL $JDBC_TEST
 
-umount $BUILD_PATH/proc
+installer_status=$?
+umount $BUILD_PATH/proc || exit 1
 sudo rm -f $BUILD_PATH/root/install_packages.sh
 sudo rm -fr $BUILD_PATH/root/libs
 sudo rm -f $BUILD_PATH/root/.Renviron
 sudo echo "INSTANTIATED_MODULES_FOLDER=/strategus_modules" >> /root/.Renviron
 # To prevent unexpected package updates
 sudo cp $WS/.Rprofile $BUILD_PATH/root/
+
+if (( installer_status != 0 )); then
+    echo "Runtime installation failed. Skipping archive creation." >&2
+    exit "$installer_status"
+fi
 
 cd $BUILD_PATH || exit 1
 tar czf $ARCHIVE .
