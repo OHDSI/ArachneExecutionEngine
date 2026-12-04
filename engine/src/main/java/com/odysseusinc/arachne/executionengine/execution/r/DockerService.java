@@ -184,7 +184,9 @@ public class DockerService extends RService implements AutoCloseable {
                 },
                 executor
         );
-        return new DockerOverseer(id, client, started, runtimeTimeOutSec, stdout, init, updateInterval, sendCallback, imageTagOrId, killTimeoutSec);
+        Overseer job = new DockerOverseer(id, client, started, runtimeTimeOutSec, stdout, init, updateInterval, sendCallback, imageTagOrId, killTimeoutSec);
+        workspaces.supervise(analysisDir, job);
+        return job;
     }
 
     private boolean imageExists(String image) {

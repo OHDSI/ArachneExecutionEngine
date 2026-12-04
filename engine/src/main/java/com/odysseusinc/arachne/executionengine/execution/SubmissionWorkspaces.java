@@ -1,6 +1,7 @@
 package com.odysseusinc.arachne.executionengine.execution;
 
 import com.google.common.io.MoreFiles;
+import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.ExecutionOutcome;
 import com.odysseusinc.arachne.executionengine.config.properties.UploadArchiveLimits;
 import com.odysseusinc.arachne.executionengine.util.AnalisysUtils;
 import java.io.File;
@@ -72,6 +73,11 @@ public class SubmissionWorkspaces {
             }
         }
         throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "All workspace slots are occupied");
+    }
+
+    public static boolean workspaceFailure(ExecutionOutcome outcome) {
+        return outcome != null && (WorkspaceVolume.EXHAUSTED.equals(outcome.getError())
+                || WorkspaceVolume.UNAVAILABLE.equals(outcome.getError()));
     }
 
     public void supervise(File workspace, Overseer job) {

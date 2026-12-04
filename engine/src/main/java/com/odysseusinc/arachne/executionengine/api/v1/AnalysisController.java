@@ -210,7 +210,7 @@ public class AnalysisController {
         try {
             return analysisService.analyze(request, directory, false, callback, 100).map(overseer -> {
                 var outcome = overseer.getResult().join();
-                if (AnalysisService.workspaceFailure(outcome)) {
+                if (SubmissionWorkspaces.workspaceFailure(outcome)) {
                     throw new ResponseStatusException(HttpStatus.INSUFFICIENT_STORAGE, outcome.getError());
                 }
                 long elapsedTime = System.currentTimeMillis() - startTime;

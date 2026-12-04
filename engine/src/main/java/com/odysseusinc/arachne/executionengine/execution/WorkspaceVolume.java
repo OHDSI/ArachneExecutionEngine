@@ -100,7 +100,7 @@ record WorkspaceVolume(Path path, Object device) {
         }
     }
 
-    private String failure() {
+    String failure() {
         try {
             Capacity capacity = capacity();
             return capacity.availableBlocks == 0 || capacity.availableInodes == 0 ? EXHAUSTED : null;

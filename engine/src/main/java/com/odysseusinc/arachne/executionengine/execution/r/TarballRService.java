@@ -27,6 +27,7 @@ import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.ExecutionOutco
 import com.odysseusinc.arachne.executionengine.config.runtimeservice.RIsolatedRuntimeProperties;
 import com.odysseusinc.arachne.executionengine.execution.Overseer;
 import com.odysseusinc.arachne.executionengine.execution.RetainedStdout;
+import com.odysseusinc.arachne.executionengine.execution.SubmissionWorkspaces;
 import com.odysseusinc.arachne.executionengine.model.descriptor.Descriptor;
 import com.odysseusinc.arachne.executionengine.model.descriptor.DescriptorBundle;
 import com.odysseusinc.arachne.executionengine.model.descriptor.ExecutionRuntime;
@@ -109,9 +110,12 @@ public class TarballRService extends RService {
             log.info("Execution [{}] starting tarball launcher [{}]", id, runFile);
             Process process = startLauncher(pb, workerEnvironment);
             String descriptorId = descriptorBundle.getDescriptor().getId();
-            return new TarballROverseer(
+            Overseer job = new TarballROverseer(
                     id, process, runtimeTimeOutSec, callback, updateInterval, started, descriptorId, killTimeoutSec, new RetainedStdout(resultLimits.maxStdoutChars())
-            ).whenComplete((outcome, throwable) -> {
+            );
+            // Removing the extracted runtime frees blocks and inodes on the job's quota volume.
+            workspaces.supervise(file, job);
+            return job.whenComplete((outcome, throwable) -> {
                 if (!externalJail) {
                     FileUtils.deleteQuietly(runFile);
                 }
@@ -223,7 +227,7 @@ public class TarballRService extends RService {
                 Thread.currentThread().interrupt();
             }
             log.error("Failed to clean up tarball environment [{}]", directory, e);
-            if (outcome != null) {
+            if (outcome != null && !SubmissionWorkspaces.workspaceFailure(outcome)) {
                 outcome.setError(StringUtils.joinWith("; ", StringUtils.defaultIfBlank(outcome.getError(),
                         "Tarball cleanup failed"), e.toString()));
             }

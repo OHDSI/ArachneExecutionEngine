@@ -158,12 +158,11 @@ public class AnalysisService {
                 }
                 throw e;
             }
-            workspaces.supervise(analysisDir, overseer);
             return overseer.whenComplete((outcome, throwable) -> {
                 if (auth instanceof AuthEffects.Cleanup) {
                     ((AuthEffects.Cleanup) auth).cleanup();
                 }
-                if (attachCdmMetadata && !workspaceFailure(outcome) && overseer.canCollectCdmMetadata()) {
+                if (attachCdmMetadata && !SubmissionWorkspaces.workspaceFailure(outcome) && overseer.canCollectCdmMetadata()) {
                     attachMetadata(analysis, analysisDir);
                 }
             });
@@ -248,7 +247,7 @@ public class AnalysisService {
             try {
                 log.info("Execution [{}] completed, sending results...", analysis.getId());
                 AnalysisResultDTO result = buildResult(analysis, outcome, throwable);
-                if (workspaceFailure(outcome)) {
+                if (SubmissionWorkspaces.workspaceFailure(outcome)) {
                     callbackService.sendResults(result, null, analysis.getResultCallback(), analysis.getCallbackPassword());
                 } else {
                     deliverResults(analysis, analysisDir, compressedResult, chunkSize, result);
@@ -258,11 +257,6 @@ public class AnalysisService {
             }
         });
         return new AnalysisRequestStatusDTO(analysis.getId(), overseer.getType(), overseer.getEnvironment());
-    }
-
-    public static boolean workspaceFailure(ExecutionOutcome outcome) {
-        return outcome != null && (WorkspaceVolume.EXHAUSTED.equals(outcome.getError())
-                || WorkspaceVolume.UNAVAILABLE.equals(outcome.getError()));
     }
 
     private void deliverResults(AnalysisRequestDTO analysis, File analysisDir, boolean compressedResult,

@@ -32,6 +32,7 @@ import com.odysseusinc.arachne.executionengine.auth.AuthEffects;
 import com.odysseusinc.arachne.executionengine.execution.ExecutionService;
 import com.odysseusinc.arachne.executionengine.execution.Overseer;
 import com.odysseusinc.arachne.executionengine.execution.RetainedStdout;
+import com.odysseusinc.arachne.executionengine.execution.SubmissionWorkspaces;
 import com.odysseusinc.arachne.executionengine.util.AnalisysUtils;
 import com.odysseusinc.arachne.executionengine.util.SQLUtils;
 import jakarta.annotation.PreDestroy;
@@ -77,6 +78,7 @@ public class SQLService implements ExecutionService {
     private static final PathMatcher SQL_MATCHER = FileSystems.getDefault().getPathMatcher("glob:**.sql");
     private final ThreadPoolTaskExecutor taskExecutor;
     private final ResultLimits resultLimits;
+    private final SubmissionWorkspaces workspaces;
     private final int connectTimeout;
     private final int executionTimeout;
     private final int networkMillis;
@@ -85,6 +87,7 @@ public class SQLService implements ExecutionService {
             1, Thread.ofPlatform().daemon().name("sql-deadline").factory());
 
     public SQLService(@Qualifier("analysisTaskExecutor") ThreadPoolTaskExecutor taskExecutor, ResultLimits resultLimits,
+                      SubmissionWorkspaces workspaces,
                       @Value("${runtime.sql.connect-timeout-seconds:30}") int connectTimeout,
                       @Value("${runtime.sql.execution-timeout-seconds:${runtime.timeOutSec:259200}}") int executionTimeout,
                       @Value("${runtime.sql.network-timeout-seconds:#{null}}") Integer networkTimeout) {
@@ -94,6 +97,7 @@ public class SQLService implements ExecutionService {
         }
         this.taskExecutor = taskExecutor;
         this.resultLimits = resultLimits;
+        this.workspaces = workspaces;
         this.connectTimeout = connectTimeout;
         this.executionTimeout = executionTimeout;
         networkMillis = (int) Math.min(Integer.MAX_VALUE, TimeUnit.SECONDS.toMillis(networkSeconds));
@@ -123,6 +127,7 @@ public class SQLService implements ExecutionService {
         SqlJob job = new SqlJob(id, stdout, taskExecutor, deadlines, executionTimeout);
         job.submit(() -> execute(dir, callback, dataSource, id, stdout, job));
         log.info("Execution [{}] started in SQL Service", id);
+        workspaces.supervise(dir, job);
         return job;
     }
 
