@@ -1,0 +1,59 @@
+engine/src/main/java/com/odysseusinc/arachne/executionengine/util/ZipUtils.java
+  s_1a7e0afbdbbf2d::t_646845ce3e3cda 64-66,68-84,86-95,97-98
+  s_1a7e0afbdbbf2d::t_cbdac34af0fccf 63
+  s_26052393fdb221::t_385fe204ae318d 38,58-62,67,85
+  s_1a7e0afbdbbf2d::t_29d916c917a28c 25,29,31,37,48-57
+  s_bb297d25c9ee03::t_304785d17f8ee0 41-43
+README.md
+  s_1a7e0afbdbbf2d::t_29d916c917a28c 30-31
+engine/src/main/java/com/odysseusinc/arachne/executionengine/util/AnalisysUtils.java
+  s_1a7e0afbdbbf2d::t_29d916c917a28c 25,92-96,104
+engine/src/main/java/com/odysseusinc/arachne/executionengine/config/properties/UploadArchiveLimits.java
+  s_1a7e0afbdbbf2d::t_29d916c917a28c 1-17
+engine/src/test/java/com/odysseusinc/arachne/executionengine/api/v1/ResultDeliveryTest.java
+  s_1a7e0afbdbbf2d::t_29d916c917a28c 31
+  s_bb297d25c9ee03::t_6c38443449fc08 4
+engine/src/main/java/com/odysseusinc/arachne/executionengine/api/v1/AnalysisController.java
+  s_1a7e0afbdbbf2d::t_29d916c917a28c 94-95,101,103,156
+  s_bb297d25c9ee03::t_2bc92e1a63157f 30
+engine/src/main/java/com/odysseusinc/arachne/executionengine/ExecutionEngineStarter.java
+  s_1a7e0afbdbbf2d::t_29d916c917a28c 25,28,43
+engine/src/main/java/com/odysseusinc/arachne/executionengine/util/ZipDirectory.java
+  s_26052393fdb221::t_385fe204ae318d 9,11-15,29-40,42-53,55,58,77-81,89
+  s_1a7e0afbdbbf2d::t_cbdac34af0fccf 1-8,10,16-28,41,54,56-57,59-76,82-86
+  s_bb297d25c9ee03::t_ed78304e69e4f0 87-88
+engine/src/test/java/com/odysseusinc/arachne/executionengine/util/UploadStagingTest.java
+  s_bb297d25c9ee03::t_bc040c8a8b290f 3,9,16,18-19,23,57-108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8b0bc62b8bc52e29e3fe2395643b8d43138c0976",
+  "prompts": {},
+  "sessions": {
+    "s_1a7e0afbdbbf2d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a237a8-800e-7c02-a725-00a192451f58",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "konstjar <user@example.com>"
+    },
+    "s_26052393fdb221": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a237a8-800e-7c02-a725-00a192451f58",
+        "model": "unknown"
+      },
+      "human_author": "konstjar <user@example.com>"
+    },
+    "s_bb297d25c9ee03": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23cd3-9cb7-7812-8a99-e91c4517b149",
+        "model": "unknown"
+      },
+      "human_author": "konstjar <user@example.com>"
+    }
+  }
+}
