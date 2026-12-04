@@ -1,6 +1,7 @@
 package com.odysseusinc.arachne.executionengine.api.v1;
 
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisRequestDTO;
+import com.odysseusinc.arachne.executionengine.config.properties.UploadArchiveLimits;
 import com.odysseusinc.arachne.executionengine.execution.AnalysisService;
 import com.odysseusinc.arachne.executionengine.execution.CallbackService;
 import java.nio.file.Files;
@@ -27,7 +28,7 @@ class ResultDeliveryTest {
         request.setId(1L);
         request.setResultExclusions("omit.csv");
         var callback = new CallbackService();
-        var controller = new AnalysisController(mock(AnalysisService.class), callback, null);
+        var controller = new AnalysisController(mock(AnalysisService.class), callback, null, UploadArchiveLimits.DEFAULTS);
         ReflectionTestUtils.setField(controller, "analysisParentDir", parent.toString());
         var sync = controller.analyzeSync(request, List.of(
                 new MockMultipartFile("file", "keep.csv", null, new byte[]{42}),

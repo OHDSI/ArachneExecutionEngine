@@ -27,6 +27,7 @@ import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisReques
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisResultDTO;
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisSyncRequestDTO;
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.EngineStatus;
+import com.odysseusinc.arachne.executionengine.config.properties.UploadArchiveLimits;
 import com.odysseusinc.arachne.executionengine.execution.AnalysisService;
 import com.odysseusinc.arachne.executionengine.execution.CallbackService;
 import com.odysseusinc.arachne.executionengine.util.AnalisysUtils;
@@ -90,13 +91,16 @@ public class AnalysisController {
     private final CallbackService callbackService;
     private final ThreadPoolTaskExecutor threadPoolExecutor;
 
+    private final UploadArchiveLimits archiveLimits;
+
     @Value("${analysis.dir:/etc/executions}")
     private String analysisParentDir;
 
     @Autowired
     public AnalysisController(AnalysisService analysisService, CallbackService callbackService,
-                              ThreadPoolTaskExecutor threadPoolExecutor) {
+                              ThreadPoolTaskExecutor threadPoolExecutor, UploadArchiveLimits archiveLimits) {
 
+        this.archiveLimits = archiveLimits;
         this.analysisService = analysisService;
         this.callbackService = callbackService;
         this.threadPoolExecutor = threadPoolExecutor;
@@ -149,7 +153,7 @@ public class AnalysisController {
         callbackService.validateCallbacks(analysisRequest);
         try {
             log.info("Request [{}] received", id);
-            File analysisDir = AnalisysUtils.extractFiles(files, analysisParentDir, compressed);
+            File analysisDir = AnalisysUtils.extractFiles(files, analysisParentDir, compressed, archiveLimits);
             Integer extracted = Optional.ofNullable(analysisDir.list()).map(dir -> dir.length).orElse(-1);
             log.info("Request [{}] extracted {} files to [{}]", id, extracted, analysisDir.getAbsolutePath());
             AnalysisRequestStatusDTO result = analysisService.analyze(analysisRequest, analysisDir, waitCompressedResult, attachCdmMetadata, chunkSize);
