@@ -13,10 +13,10 @@ import com.github.dockerjava.api.model.Volume;
 import com.github.dockerjava.core.DefaultDockerClientConfig;
 import com.github.dockerjava.core.DockerClientImpl;
 import com.github.dockerjava.httpclient5.ApacheDockerHttpClient;
-import com.github.dockerjava.transport.DockerHttpClient;
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisSyncRequestDTO;
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.Stage;
 import com.odysseusinc.arachne.execution_engine_common.descriptor.dto.DockerEnvironmentDTO;
+import com.odysseusinc.arachne.executionengine.config.properties.DockerConnectionProperties;
 import com.odysseusinc.arachne.executionengine.config.properties.DockerRegistryProperties;
 import com.odysseusinc.arachne.executionengine.execution.Overseer;
 import com.odysseusinc.arachne.executionengine.util.Streams;
@@ -28,11 +28,13 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Service;
 
 import java.io.File;
 import java.net.URI;
+import java.security.KeyStoreException;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collections;
@@ -50,25 +52,18 @@ import static com.odysseusinc.arachne.executionengine.execution.r.DockerPullPoli
 import static com.odysseusinc.arachne.executionengine.execution.r.DockerPullPolicy.NEVER;
 
 @Service
+@EnableConfigurationProperties(DockerConnectionProperties.class)
 @ConditionalOnProperty(name = "runtime.local", havingValue = "false", matchIfMissing = true)
 @Slf4j
 public class DockerService extends RService implements AutoCloseable {
     private static final String WORKDIR = "/etc/analysis";
     private final DockerClient client;
+    private final URI host;
     /**
      * Directory prefix on HOST where the analysis files are unpacked.
      */
     @Value("${analysis.mount}")
     private String analysisMount;
-    /**
-     * Socket to connect
-     */
-    @Value("${docker.host:#{null}}")
-    private String host;
-
-    @Value("docker.certPath:#{null}")
-    private String certPath;
-
     @Getter
     @Value("${docker.image.default:#{null}}")
     private String defaultImage;
@@ -84,23 +79,30 @@ public class DockerService extends RService implements AutoCloseable {
     @Qualifier("analysisTaskExecutor")
     private ThreadPoolTaskExecutor executor;
 
-    public DockerService(DockerRegistryProperties properties) {
+    public DockerService(DockerConnectionProperties connection, DockerRegistryProperties properties) {
         DefaultDockerClientConfig.Builder builder = DefaultDockerClientConfig.createDefaultConfigBuilder()
-                .withDockerTlsVerify(certPath != null)
-                .withDockerCertPath(certPath)
                 .withRegistryUrl(properties.getUrl())
                 .withRegistryUsername(properties.getUsername())
                 .withRegistryPassword(properties.getPasword());
-        Optional.ofNullable(host).ifPresent(builder::withDockerHost);
+        connection.applyTo(builder);
         DefaultDockerClientConfig config = builder.build();
 
-        URI host = config.getDockerHost();
-        DockerHttpClient dockerHttpClient = new ApacheDockerHttpClient.Builder()
+        host = config.getDockerHost();
+        ApacheDockerHttpClient.Builder transport = new ApacheDockerHttpClient.Builder()
                 .dockerHost(host)
-                .sslConfig(config.getSSLConfig())
-                .maxConnections(50)
-                .build();
-        client = DockerClientImpl.getInstance(config, dockerHttpClient);
+                .maxConnections(50);
+        var tls = config.getSSLConfig();
+        if (tls != null) {
+            transport.sslConfig(() -> {
+                var context = tls.getSSLContext();
+                // docker-java selects plain HTTP if a configured certificate directory is incomplete.
+                if (context == null) {
+                    throw new KeyStoreException("Docker TLS requires ca.pem, cert.pem and key.pem in the certificate directory");
+                }
+                return context;
+            });
+        }
+        client = DockerClientImpl.getInstance(config, transport.build());
     }
 
     @PostConstruct
