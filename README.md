@@ -140,6 +140,15 @@ By default, the engine deletes each job workspace under `analysis.dir` after the
 
 The engine stages a private copy of the selected files for delivery. Allow space for this copy in the JVM temporary directory. The analysis filesystem must provide Java secure directory streams (available with the default Linux and macOS providers). Result collection reports an error on providers without this capability, including native Windows.
 
+| Engine property | Default | Scope |
+| --- | --- | --- |
+| `submission.results.max-size` | `1GB` (1 GiB) | Combined bytes of selected files and retained UTF-8 stdout per delivery. Both the input to compression and the resulting ZIP parts must fit. |
+| `submission.results.max-concurrent-snapshots` | `4` | Shared across synchronous downloads and plain or compressed callbacks. A slot stays occupied through delivery, including callback retries. |
+| `submission.results.max-stdout-chars` | `65536` | Maximum UTF-16 code units retained per job log. When the prefix fills, a truncation marker is included within the limit. The analysis continues. |
+
+All three values must be positive. The engine checks result size when collecting the completed workspace. Size the analysis volume separately for files produced while jobs run. A synchronous request receives HTTP 413 if its result exceeds the size limit, or HTTP 503 if every snapshot slot is occupied. Asynchronous callers receive a `FAILED` result callback with the reason and no files in either case.
+
+
 ### Verifying the configuration
 
 On startup, the list of descriptors and docker images is printed in logs for the ease of verification: 

@@ -1,11 +1,15 @@
 package com.odysseusinc.arachne.executionengine.api.v1;
 
+import com.odysseusinc.arachne.executionengine.config.properties.ResultLimits;
+import com.odysseusinc.arachne.executionengine.execution.RetainedStdout;
 import com.odysseusinc.arachne.executionengine.execution.WorkspaceCleanup;
 import com.odysseusinc.arachne.executionengine.util.AnalisysUtils;
 import com.odysseusinc.arachne.executionengine.util.ResultFiles;
+import com.odysseusinc.arachne.executionengine.util.ResultSnapshots;
 import jakarta.annotation.PreDestroy;
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -17,14 +21,16 @@ import org.springframework.web.multipart.MultipartFile;
 @Component
 @RequestScope
 public class SynchronousResultFiles {
-    private final Path stdout;
+    private final ResultSnapshots snapshots;
+    private final RetainedStdout log;
     private final WorkspaceCleanup cleanup;
     private File workspace;
     private ResultFiles snapshot;
 
-    public SynchronousResultFiles(WorkspaceCleanup cleanup) throws IOException {
+    public SynchronousResultFiles(WorkspaceCleanup cleanup, ResultSnapshots snapshots, ResultLimits limits) {
         this.cleanup = cleanup;
-        stdout = Files.createTempFile("ee-stdout-", ".txt");
+        this.snapshots = snapshots;
+        log = new RetainedStdout(limits.maxStdoutChars());
     }
 
     public File stage(List<MultipartFile> files, String parentDir) throws IOException {
@@ -33,18 +39,26 @@ public class SynchronousResultFiles {
     }
 
     public Path stdout() {
-        return stdout;
+        return snapshot.stdoutPath();
+    }
+
+    public RetainedStdout log() {
+        return log;
     }
 
     public List<File> collect(String exclusions) throws IOException {
-        snapshot = ResultFiles.collect(workspace.toPath(), exclusions);
+        byte[] bytes = log.toString().getBytes(StandardCharsets.UTF_8);
+        snapshot = snapshots.collect(workspace.toPath(), exclusions, bytes.length);
+        Files.write(stdout(), bytes);
         return snapshot.files();
     }
 
     @PreDestroy
-    public void close() throws IOException {
-        try (ResultFiles responseFiles = snapshot) {
-            Files.deleteIfExists(stdout);
+    public void close() {
+        try {
+            if (snapshot != null) {
+                snapshot.close();
+            }
         } finally {
             cleanup.release(workspace);
         }

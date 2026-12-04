@@ -15,6 +15,7 @@ import com.github.dockerjava.httpclient5.ApacheDockerHttpClient;
 import com.github.dockerjava.transport.DockerHttpClient;
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.ExecutionOutcome;
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.Stage;
+import com.odysseusinc.arachne.executionengine.execution.RetainedStdout;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -135,7 +136,7 @@ class DockerOverseerIntegrationTest {
         startedContainers.add(container.getId());
         client.startContainerCmd(container.getId()).exec();
         return new DockerOverseer(
-                1L, client, Instant.now(), timeoutSec, new StringBuffer(),
+                1L, client, Instant.now(), timeoutSec, new RetainedStdout(65536),
                 CompletableFuture.completedFuture(container.getId()), UPDATE_INTERVAL_MS,
                 (stage, log) -> { }, IMAGE, KILL_TIMEOUT_SEC
         );

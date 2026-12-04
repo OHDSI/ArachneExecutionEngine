@@ -30,6 +30,7 @@ import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.EngineStatus;
 import com.odysseusinc.arachne.executionengine.config.properties.UploadArchiveLimits;
 import com.odysseusinc.arachne.executionengine.execution.AnalysisService;
 import com.odysseusinc.arachne.executionengine.execution.CallbackService;
+import com.odysseusinc.arachne.executionengine.execution.RetainedStdout;
 import com.odysseusinc.arachne.executionengine.util.AnalisysUtils;
 import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiOperation;
@@ -62,9 +63,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import javax.validation.Valid;
 import java.io.File;
-import java.io.PrintWriter;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BiConsumer;
@@ -187,15 +186,10 @@ public class AnalysisController {
         final File analysisDir = synchronousResults.stage(files, analysisParentDir);
         log.info("Extracted files for synchronous analysis ID = {}", id);
 
-        PrintWriter stdout = new PrintWriter(Files.newBufferedWriter(synchronousResults.stdout()));
-        AnalysisRequestStatusDTO status;
-        try (stdout) {
-            // Callbacks can run on a worker thread. Capture the writer on the request thread.
-            status = executeSync(analysisRequest, analysisDir, (stage, delta) -> stdout.printf("%s\r\n", delta));
-        }
-        if (stdout.checkError()) {
-            throw new IOException("Unable to write the synchronous stdout part");
-        }
+        // Capture the request-owned log on this thread before the executor invokes the callback.
+        RetainedStdout stdout = synchronousResults.log();
+        AnalysisRequestStatusDTO status = executeSync(analysisRequest, analysisDir,
+                (stage, delta) -> stdout.append(delta).append("\r\n"));
 
         MultiValueMap<String, Object> parts = new LinkedMultiValueMap<>();
         HttpHeaders fileHeaders = new HttpHeaders();

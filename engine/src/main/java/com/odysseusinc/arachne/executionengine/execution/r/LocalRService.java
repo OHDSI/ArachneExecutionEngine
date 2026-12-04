@@ -4,6 +4,7 @@ import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisSyncRe
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.EngineStatus.Environments;
 import com.odysseusinc.arachne.execution_engine_common.descriptor.dto.LocalEnvironmentDTO;
 import com.odysseusinc.arachne.executionengine.execution.Overseer;
+import com.odysseusinc.arachne.executionengine.execution.RetainedStdout;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
@@ -47,7 +48,7 @@ public class LocalRService extends RService implements RRuntime {
             Process process = pb.start();
 
             return new TarballROverseer(
-                    id, process, runtimeTimeOutSec, callback, updateInterval, started, ENVIRONMENT_ID, killTimeoutSec
+                    id, process, runtimeTimeOutSec, callback, updateInterval, started, ENVIRONMENT_ID, killTimeoutSec, new RetainedStdout(resultLimits.maxStdoutChars())
             );
 
         } catch (IOException ex) {

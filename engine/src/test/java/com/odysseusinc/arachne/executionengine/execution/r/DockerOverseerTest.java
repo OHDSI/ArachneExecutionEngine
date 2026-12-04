@@ -8,6 +8,7 @@ import com.github.dockerjava.api.command.WaitContainerCmd;
 import com.github.dockerjava.api.command.WaitContainerResultCallback;
 import com.github.dockerjava.api.exception.InternalServerErrorException;
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.Stage;
+import com.odysseusinc.arachne.executionengine.execution.RetainedStdout;
 import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -37,7 +38,7 @@ class DockerOverseerTest {
             return null;
         }).when(stop).exec();
 
-        DockerOverseer overseer = new DockerOverseer(1, client, Instant.now(), 1, new StringBuffer(),
+        DockerOverseer overseer = new DockerOverseer(1, client, Instant.now(), 1, new RetainedStdout(65536),
                 CompletableFuture.completedFuture("id"), 50, (stage, log) -> { }, "test", 1);
         try {
             assertTrue(retry.await(10, TimeUnit.SECONDS));
@@ -80,7 +81,7 @@ class DockerOverseerTest {
         });
 
         CountDownLatch stopError = new CountDownLatch(1);
-        DockerOverseer overseer = new DockerOverseer(1, client, Instant.now(), 60, new StringBuffer(),
+        DockerOverseer overseer = new DockerOverseer(1, client, Instant.now(), 60, new RetainedStdout(65536),
                 CompletableFuture.completedFuture("id"), 50, (stage, log) -> {
                     if (log.contains("stop rejected")) {
                         stopError.countDown();

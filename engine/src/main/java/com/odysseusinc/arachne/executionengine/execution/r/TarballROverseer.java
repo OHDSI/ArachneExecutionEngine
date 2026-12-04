@@ -4,9 +4,11 @@ import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.AnalysisReques
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.ExecutionOutcome;
 import com.odysseusinc.arachne.execution_engine_common.api.v1.dto.Stage;
 import com.odysseusinc.arachne.executionengine.execution.AbstractOverseer;
+import com.odysseusinc.arachne.executionengine.execution.RetainedStdout;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.nio.CharBuffer;
 import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -39,9 +41,9 @@ public class TarballROverseer extends AbstractOverseer {
      * @param killTimeout    Timeout (in seconds to wait for the process to die after trying to kill it).
      */
     public TarballROverseer(
-            long id, Process process, int timeout, BiConsumer<String, String> callback, int updateInterval, Instant started, String environment, int killTimeout
+            long id, Process process, int timeout, BiConsumer<String, String> callback, int updateInterval, Instant started, String environment, int killTimeout, RetainedStdout stdout
     ) {
-        super(id, callback, started, environment, killTimeout, new StringBuffer(), new CompletableFuture<ExecutionOutcome>());
+        super(id, callback, started, environment, killTimeout, stdout, new CompletableFuture<>());
         this.process = process;
 
         reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
@@ -144,18 +146,16 @@ public class TarballROverseer extends AbstractOverseer {
     private void readLogs(String stage) {
         try {
             char[] buffer = new char[1024];
-            StringBuilder sb = new StringBuilder();
             while (reader.ready()) {
                 int read = reader.read(buffer);
                 if (read < 0) {
                     break;
                 }
-                sb.append(buffer, 0, read);
+                stdout.append(CharBuffer.wrap(buffer, 0, read));
             }
-            if (sb.length() != 0) {
-                String delta = sb.toString();
+            String delta = stdout.drainDelta();
+            if (!delta.isEmpty()) {
                 log.info("STDOUT [{}]:\n{}", id, delta);
-                stdout.append(delta);
                 callback.accept(stage, delta);
             }
         } catch (IOException | RuntimeException e) {

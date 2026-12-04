@@ -29,7 +29,16 @@ public final class ResultFiles implements AutoCloseable {
     private final List<String> exclusions;
     private final List<File> files = new ArrayList<>();
 
-    private ResultFiles(Path staging, String exclusions) {
+    private final Runnable release;
+    private final byte[] buffer = new byte[16384];
+    private final long maxFileBytes;
+    private long remaining;
+    private boolean closed;
+
+    private ResultFiles(Path staging, String exclusions, long remaining, Runnable release) {
+        this.maxFileBytes = remaining;
+        this.remaining = remaining;
+        this.release = release;
         this.staging = staging;
         this.contents = staging.resolve("files");
         this.exclusions = Arrays.stream((exclusions == null ? "" : exclusions).split(","))
@@ -37,9 +46,9 @@ public final class ResultFiles implements AutoCloseable {
                 .map(pattern -> pattern.replace(File.separatorChar, '/')).toList();
     }
 
-    public static ResultFiles collect(Path job, String exclusions) throws IOException {
+    static ResultFiles collect(Path job, String exclusions, long remaining, Runnable release) throws IOException {
         Path root = job.toAbsolutePath();
-        ResultFiles snapshot = new ResultFiles(Files.createTempDirectory("ee-results-"), exclusions);
+        ResultFiles snapshot = new ResultFiles(Files.createTempDirectory("ee-results-"), exclusions, remaining, release);
         try (var parent = Files.newDirectoryStream(root.getParent())) {
             if (!(parent instanceof SecureDirectoryStream<Path> secure)) {
                 throw new IOException("Result collection requires a filesystem supporting secure directory streams");
@@ -50,8 +59,8 @@ public final class ResultFiles implements AutoCloseable {
             }
             snapshot.files.sort(Comparator.naturalOrder());
             return snapshot;
-        } catch (IOException | RuntimeException e) {
-            snapshot.close();
+        } catch (IOException | RuntimeException | Error e) {
+            FileUtils.deleteQuietly(snapshot.staging.toFile());
             throw e;
         }
     }
@@ -77,14 +86,29 @@ public final class ResultFiles implements AutoCloseable {
                 }
                 Path copy = contents.resolve(relative);
                 Files.createDirectories(copy.getParent());
-                try (var input = Channels.newInputStream(directory.newByteChannel(name, Set.of(READ, NOFOLLOW_LINKS)))) {
-                    Files.copy(input, copy);
+                if (attrs.size() > remaining) {
+                    throw ResultSnapshots.sizeExceeded();
+                }
+                try (var input = Channels.newInputStream(directory.newByteChannel(name, Set.of(READ, NOFOLLOW_LINKS)));
+                     var output = Files.newOutputStream(copy)) {
+                    for (int count; (count = input.read(buffer)) != -1; ) {
+                        if (count > remaining) {
+                            throw ResultSnapshots.sizeExceeded();
+                        }
+                        output.write(buffer, 0, count);
+                        remaining -= count;
+                    }
                 }
                 if (attrs.fileKey() == null || !attrs.fileKey().equals(view.readAttributes().fileKey())) {
                     throw new IOException("Result file changed during collection");
                 }
                 if (name.toString().endsWith(".zip")) {
+                    long before = Files.size(copy);
                     filterArchive(copy);
+                    remaining -= Math.max(0, Files.size(copy) - before);
+                    if (remaining < 0) {
+                        throw ResultSnapshots.sizeExceeded();
+                    }
                 }
                 files.add(copy.toFile());
             }
@@ -129,6 +153,10 @@ public final class ResultFiles implements AutoCloseable {
         }
     }
 
+    public Path stdoutPath() {
+        return staging.resolve("stdout.txt");
+    }
+
     public List<File> files() {
         return List.copyOf(files);
     }
@@ -137,12 +165,27 @@ public final class ResultFiles implements AutoCloseable {
         Path output = Files.createDirectory(staging.resolve("archive"));
         ZipUtils.compressAndSplit(contents, files, output.resolve(archiveName), maximumSize);
         try (var parts = Files.list(output)) {
-            return parts.sorted().map(Path::toFile).toList();
+            List<File> archives = parts.sorted().map(Path::toFile).toList();
+            long available = maxFileBytes;
+            for (File part : archives) {
+                available -= Files.size(part.toPath());
+                if (available < 0) {
+                    throw ResultSnapshots.sizeExceeded();
+                }
+            }
+            return archives;
         }
     }
 
     @Override
-    public void close() {
-        FileUtils.deleteQuietly(staging.toFile());
+    public synchronized void close() {
+        if (!closed) {
+            closed = true;
+            try {
+                FileUtils.deleteQuietly(staging.toFile());
+            } finally {
+                release.run();
+            }
+        }
     }
 }

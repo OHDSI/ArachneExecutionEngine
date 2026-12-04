@@ -22,6 +22,7 @@
 
 package com.odysseusinc.arachne.executionengine;
 
+import com.odysseusinc.arachne.executionengine.config.properties.ResultLimits;
 import com.odysseusinc.arachne.executionengine.config.properties.UploadArchiveLimits;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
@@ -40,7 +41,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @ComponentScan
 @EnableScheduling
 @EnableAspectJAutoProxy
-@EnableConfigurationProperties(UploadArchiveLimits.class)
+@EnableConfigurationProperties({UploadArchiveLimits.class, ResultLimits.class})
 public class ExecutionEngineStarter {
 
     public static void main(String[] args) {
